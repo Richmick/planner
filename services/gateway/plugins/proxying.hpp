@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <optional>
 #include <drogon/plugins/Plugin.h>
@@ -19,30 +19,6 @@ namespace api::gateway
 		bool is_admin = false;
 	};
 
-	/// Static responses set
-	struct responses
-	{
-	public:
-		response_t k204_ok = api::response::new_response(api::code::k204_no_content);
-
-		response_t k401_unauthorized = api::response::new_401_unauthorized();
-		response_t k403_forbidden = api::response::new_403_forbidden();
-		response_t k404_not_found = api::response::new_404_not_found();
-		response_t k419_invalid_csrf = api::response::new_response(api::code::k419_auth_timeout);
-		response_t k421_service_down = api::response::new_response(api::code::k421_misdirected_request);
-		response_t k421_frontend_down = api::response::new_response(api::code::k421_misdirected_request);
-
-		response_t k500_internal = api::response::new_response(api::code::k500_internal);
-		response_t k502_bad_gateway = api::response::new_response(api::code::k502_bad_gateway);
-		response_t k504_timeout = api::response::new_response(api::code::k504_timeout);
-
-		responses();
-		static const responses& instance();
-
-	private:
-		static responses* instance_;
-	};
-
 	/// Main plugin
 	class proxy_plugin: public drogon::Plugin< proxy_plugin >
 	{
@@ -61,9 +37,8 @@ namespace api::gateway
 		static proxy_plugin& instance();
 
 	private:
-		struct login_callback
+		struct login_callback: public service::proxy_callback
 		{
-			api::response_callback callback;
 			drogon::SessionPtr session;
 			void operator()(drogon::ReqResult result, const api::response_t& resp);
 		};

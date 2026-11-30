@@ -1,4 +1,4 @@
-#include "../ddos.hpp"
+﻿#include "../ddos.hpp"
 
 #include <print>
 
@@ -26,7 +26,6 @@ void tests::load::virtual_user::switch_state(state_t new_state, std::shared_lock
 {
 	if (new_state == state_t::auth_request)
 	{
-		if (state != state_t::auth_request) return;
 		if (!login.refresh_token.empty()) new_state = state_t::refreshing;
 		else if (!login.nickname.empty()) new_state = state_t::logging;
 		else new_state = state_t::registrating;
@@ -81,7 +80,6 @@ void tests::load::dynamic_status::send_routine(statistics::cell id, virtual_user
 	statistics::resp_t& stats = thread.stats[area];
 	stats.last_request = clock::now();
 	stats.pending++;
-	plugin.status[area].sended++;
 	LOG_DEBUG << "--" << name_of(area) << "-- send @" << id << " user$" << user.local_id;
 
 }
@@ -92,7 +90,6 @@ void tests::load::dynamic_status::callback_routine(statistics::cell id, virtual_
 	dynamic_status::dynamic_area_frame& frame = plugin.status[area];
 	thread_data& thread = *plugin.threads;
 	statistics::resp_t& stats = thread.stats[area];
-	plugin.status[area].recieved++;
 	frame.recieved++;
 	stats.push(id, start, res, resp);
 }
@@ -193,10 +190,18 @@ void tests::load::virtual_user::sched_cb(std::uint_least64_t id, clock::time_poi
 
 	statistics::calc_t& calc = plugin.threads->stats.calc;
 	plugin.status.callback_routine(id, *this, observable_area::sched, start, res, resp);
-	if ((res == drogon::ReqResult::Ok) && (resp->statusCode() == 200))
+	if (res == drogon::ReqResult::Ok)
 	{
-		plugin.status[observable_area::sched].success++;
-		calc.resp.good++;
+		switch (resp->statusCode())
+		{
+		case drogon::k200OK:
+			plugin.status[observable_area::sched].success++;
+			calc.resp.good++;
+			break;
+		case drogon::k401Unauthorized:
+			switch_state(state_t::auth_request, lock);
+			break;
+		}
 	}
 }
 void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_point start,
@@ -273,7 +278,7 @@ void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_poin
 			}
 			break;
 		case drogon::k400BadRequest:
-			if (state == state_t::registrating)
+			if ((state == state_t::registrating) || (state == state_t::logging))
 			{
 				login.nickname.clear();
 				login.password.clear();
@@ -305,7 +310,8 @@ void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_poin
 			break;
 		}
 	}
-	LOG_ERROR << "--auth-- failed user$" << local_id << " resp: " << resp->body();
+	LOG_ERROR << "--auth-- failed user$" << local_id << (resp ? " resp: " : " no response")
+			<< (resp ? resp->body() : "");
 	retry++;
 	statistics::cell next_id = ++plugin.id_generator;
 	if (after_sec.count() != 0)

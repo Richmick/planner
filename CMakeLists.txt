@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+﻿cmake_minimum_required(VERSION 3.10)
 
 project(planner
 	DESCRIPTION "Planner microservice web application"
@@ -12,6 +12,9 @@ include(set_language)
 
 option(PLANNER_BUILD_INTEGRATION_TESTS "Build planner application tests" ON)
 option(PLANNER_BUILD_UNIT_TESTS "Build planner unit tests" ON)
+option(PLANNER_INSTALL "Generate planner install target" ON)
+set(INSTALL_PLANNER_LIB_DIR "${CMAKE_INSTALL_LIBDIR}" CACHE PATH "Installation directory for cfg, ssl & db files")
+set(INSTALL_PLANNER_BIN_DIR "${CMAKE_INSTALL_BINDIR}" CACHE PATH "Installation directory for executables")
 
 set(PLANNER_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/service-executables)
 set(PLANNER_CONFIG_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/config)

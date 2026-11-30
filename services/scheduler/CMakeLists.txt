@@ -52,3 +52,16 @@ add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
 		"${PLANNER_CONFIG_DIRECTORY}/scheduler.json"
 		"${PLANNER_RUNTIME_OUTPUT_DIRECTORY}/config/scheduler.json"
 )
+
+# Install script
+
+if (PLANNER_INSTALL AND NOT CMAKE_SKIP_INSTALL_RULES)
+	install(TARGETS "${PROJECT_NAME}"
+		RUNTIME DESTINATION "${INSTALL_PLANNER_BIN_DIR}" COMPONENT bin
+	)
+	install(FILES
+		"${PLANNER_CONFIG_DIRECTORY}/scheduler.json"
+		COMPONENT cfg
+		DESTINATION "${INSTALL_PLANNER_LIB_DIR}/config"
+	)
+endif()

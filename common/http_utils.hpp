@@ -6,8 +6,12 @@
 #endif
 #include <drogon/drogon.h>
 
+#undef max
+#undef min
+
 namespace api
 {
+	using float_seconds = std::chrono::duration< double, std::ratio< 1 > >;
 	namespace code
 	{
 		using type = drogon::HttpStatusCode;

@@ -1,4 +1,4 @@
-#include "proxying.hpp"
+﻿#include "proxying.hpp"
 
 #include <string_view>
 #include <http_utils.hpp>
@@ -100,8 +100,7 @@ void api::gateway::proxy_plugin::pre_route(const drogon::HttpRequestPtr& req,
 	{
 		if (req->method() != drogon::HttpMethod::Post)
 			return immediate_response(resp.k404_not_found);
-		req->setPassThrough(true);
-		users.get(req)->sendRequest(req, login_callback{ std::move(immediate_response), std::move(session) });
+		users.redirect(req, true, login_callback{std::move(immediate_response), nullptr, std::move(session)});
 		return;
 	}
 	if (subpath.starts_with("/logout"))
@@ -138,25 +137,13 @@ void api::gateway::proxy_plugin::pre_route(const drogon::HttpRequestPtr& req,
 
 void api::gateway::proxy_plugin::login_callback::operator()(drogon::ReqResult result, const api::response_t& resp)
 {
-	if (result == drogon::ReqResult::Timeout)
+	if ((result == drogon::ReqResult::Ok) && api::code::ok(resp->getStatusCode()))
 	{
-		callback(responses::instance().k504_timeout);
+		std::optional user = resp->as< std::optional< profile > >();
+		if (!user) return callback(responses::instance().k500_internal);
+		session->modify([&user](auto& map){ map["profile"] = *user; });
 	}
-	else if (result != drogon::ReqResult::Ok)
-	{
-		callback(responses::instance().k502_bad_gateway);
-	}
-	else
-	{
-		if (api::code::ok(resp->getStatusCode()))
-		{
-			std::optional user = resp->as< std::optional< profile > >();
-			if (!user) return callback(responses::instance().k500_internal);
-			session->modify([&user](auto& map){ map["profile"] = *user; });
-		}
-		resp->setPassThrough(true);
-		callback(resp);
-	}
+	service::proxy_callback::operator()(result, resp);
 }
 template<>
 std::optional< api::gateway::profile > drogon::fromResponse(const drogon::HttpResponse& resp)
