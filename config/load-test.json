@@ -1,4 +1,4 @@
-{
+﻿{
 	"listeners":
 	[
 		{
@@ -70,7 +70,8 @@
 				"users_per_thread": 10,
 				"start_max_thread_auth_queue": 1,
 				"retry_429_timeout": 5, // default
-				"scheme": "sequence" // sequence, mixed
+				"scheme": "sequence", // sequence, mixed
+				"refresh_cookie_key": "PLANNER-JWT-SIG"
 			}
 		}
 	]

@@ -1,4 +1,4 @@
-#include "../ddos.hpp"
+﻿#include "../ddos.hpp"
 
 #include <ranges>
 #include <controllers/monitor.hpp>
@@ -145,9 +145,9 @@ void tests::load::ddos_plugin::dump()
 			{
 				if (user.global_id == -1) continue;
 				patch_file << user.global_id << " " << user.login.nickname << " " << user.login.password;
-				if (!user.login.refresh_token.empty())
+				if (!user.login.refresh_payload.empty())
 				{
-					patch_file << " " << user.login.refresh_token;
+					patch_file << " " << user.login.refresh_payload << ' ' << user.login.refresh_signature;
 				}
 				patch_file << '\n';
 			}

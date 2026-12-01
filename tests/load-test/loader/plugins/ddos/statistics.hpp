@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "area.hpp"
 
@@ -41,6 +41,7 @@ namespace tests::load
 			cell logged = 0;
 			cell refreshed = 0;
 			cell registered = 0;
+			cell failed_login = 0;
 			cell expired_tokens = 0;
 			cell unique_registrate_failed = 0;
 			resp_t resp{area};

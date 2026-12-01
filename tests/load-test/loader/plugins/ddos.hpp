@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <random>
 #include <shared_mutex>
@@ -26,6 +26,7 @@ namespace tests::load
 
 		std::filesystem::path gateway_logs, gateway_access_logs, users_logs, users_access_logs;
 		std::vector< std::string > sched_logs, sched_access_logs;
+		std::string refresh_cookie_key;
 
 		/// Initialize service data (called when drogon::app().run())
 		void initAndStart(const Json::Value& cfg) override;

@@ -1,4 +1,4 @@
-#include "../ddos.hpp"
+﻿#include "../ddos.hpp"
 
 void tests::load::ddos_plugin::safe_init(const Json::Value& cfg)
 {
@@ -10,6 +10,7 @@ void tests::load::ddos_plugin::safe_init(const Json::Value& cfg)
 	status.frame_delay = float_seconds{cfg.get("frame_delay", status.frame_delay.count()).as< double >()};
 	status.max_init_thread_queue = cfg.get("start_max_thread_auth_queue", status.max_init_thread_queue).as< std::size_t >();
 	Json::String scheme = cfg.get("scheme", "sequence").asString();
+	refresh_cookie_key = cfg.get("refresh_cookie_key", "PLANNER-JWT-SIG").asString();
 	const std::size_t nthreads = drogon::app().getThreadNum();
 
 	// Logs
@@ -75,7 +76,7 @@ void tests::load::ddos_plugin::safe_init(const Json::Value& cfg)
 			std::istringstream in{line};
 			virtual_user user{.caret_time = status.graph_start};
 			if (!(in >> user.global_id >> user.login.nickname >> user.login.password)) continue;
-			if (!(in >> user.login.refresh_token)) user.login.refresh_token.clear();
+			in >> user.login.refresh_payload >> user.login.refresh_signature;
 
 			threads.init([caret_id, &user, i = filled_users_per_thread, ups = status.users_per_thread]
 					(thread_data& data, std::size_t thread_id)

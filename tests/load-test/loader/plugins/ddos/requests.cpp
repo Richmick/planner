@@ -26,7 +26,7 @@ void tests::load::virtual_user::switch_state(state_t new_state, std::shared_lock
 {
 	if (new_state == state_t::auth_request)
 	{
-		if (!login.refresh_token.empty()) new_state = state_t::refreshing;
+		if (!login.refresh_payload.empty()) new_state = state_t::refreshing;
 		else if (!login.nickname.empty()) new_state = state_t::logging;
 		else new_state = state_t::registrating;
 		if (state != state_t::auth_request)
@@ -156,15 +156,17 @@ void tests::load::virtual_user::authentificate(std::uint_least64_t id)
 		break;
 	case state_t::refreshing:
 		req->setPath("/api/login");
-		req->setBody(std::format("{{\"refresh\":\"{}\"}}", login.refresh_token));
-		LOG_DEBUG << "user$" << local_id << " reused token: \"" << login.refresh_token << '"';
+		req->setBody(std::format("{{\"refresh\":\"{}\"}}", login.refresh_payload));
+		client->addCookie(plugin.refresh_cookie_key, login.refresh_signature);
+		LOG_DEBUG << "user$" << local_id << " reused token: \"" << login.refresh_payload << '"';
 		break;
 	case state_t::registrating:
 		req->setPath("/api/auth/logup");
 		login.nickname = "user";
 		login.nickname += std::to_string(thread.engine());
 		login.password.clear();
-		login.refresh_token.clear();
+		login.refresh_payload.clear();
+		login.refresh_signature.clear();
 		while (login.password.size() < 8)
 			login.password += std::to_string(thread.engine());
 
@@ -234,7 +236,10 @@ void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_poin
 					{
 						global_id = json->get("id", Json::Value::nullSingleton()).as< std::uint64_t >();
 						if (json->isMember("refresh"))
-							login.refresh_token = json->get("refresh", Json::Value::nullSingleton()).asString();
+						{
+							login.refresh_payload = json->get("refresh", Json::Value::nullSingleton()).asString();
+							login.refresh_signature = resp->getCookie(plugin.refresh_cookie_key).getValue();
+						}
 					}
 
 					plugin.status.logged_users++;
@@ -282,13 +287,19 @@ void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_poin
 			{
 				login.nickname.clear();
 				login.password.clear();
-				login.refresh_token.clear();
-				auth.unique_registrate_failed++;
+				login.refresh_payload.clear();
+				login.refresh_signature.clear();
+				if (state == state_t::registrating)
+					auth.unique_registrate_failed++;
+				else
+					auth.failed_login++;
+
 				return switch_state(state, lock);
 			}
 			if (state == state_t::refreshing)
 			{
-				login.refresh_token.clear();
+				login.refresh_payload.clear();
+				login.refresh_signature.clear();
 				auth.expired_tokens++;
 				return switch_state(state_t::logging, lock);
 			}

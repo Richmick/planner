@@ -18,6 +18,19 @@
 			"timeout": -1.0
 		}
 	],
+	"redis_clients":
+	[
+		{
+			"name": "default",
+			"host": "127.0.0.1",
+			"port": 6379,
+			"passwd": "",
+			"db": 0,
+			"is_fast": false,
+			"number_of_connections": 1,
+			"timeout": 2
+		}
+	],
 	"app":
 	{
 		"number_of_threads": 2,
@@ -51,11 +64,13 @@
 		"enabled_compressed_request": false,
 		"enable_request_stream": false
 	},
-	"plugins": [
+	"plugins":
+	[
 		{
 			"name": "drogon::plugin::AccessLogger",
 			"dependencies": [],
-			"config": {
+			"config":
+			{
 				"use_spdlog": false,
 				//"log_path": "./logs/",
 				"log_format": "",
@@ -68,10 +83,18 @@
 		{
 			"name": "api::plugins::health_check",
 			"dependencies": [],
-			"config": {
+			"config":
+			{
 				"url": "/api/users/status"
 			}
 		}
 	],
-	"custom_config": {}
+	"custom_config":
+	{
+		"sign_keys": [1],
+		"generate_key_if_not_exists": true,
+		"sign_key_file_prefix": "./sha/jwt_sig",
+		"rtoken_cookie": "PLANNER-JWT-SIG",
+		"rtoken_lifetime": 604800 // 7d
+	}
 }

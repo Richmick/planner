@@ -11,6 +11,10 @@
 
 namespace api
 {
+	struct throwing_tag_t
+	{};
+	static constexpr inline throwing_tag_t throwing_tag;
+
 	using float_seconds = std::chrono::duration< double, std::ratio< 1 > >;
 	namespace code
 	{

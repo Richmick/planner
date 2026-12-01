@@ -41,6 +41,7 @@ target_sources("${PROJECT_NAME}" PRIVATE
 	"main.cpp"
 
 	"controllers/profiles.cpp"
+	"controllers/profile_tools.cpp"
 	"controllers/responses.cpp"
 	"controllers/profiles.hpp"
 
@@ -57,6 +58,8 @@ add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
 	COMMAND "${CMAKE_COMMAND}" -E copy
 		"${CMAKE_CURRENT_SOURCE_DIR}/users.sqlite"
 		"${PLANNER_RUNTIME_OUTPUT_DIRECTORY}/db/users.sqlite"
+	COMMAND "${CMAKE_COMMAND}" -E make_directory
+		"${PLANNER_RUNTIME_OUTPUT_DIRECTORY}/sha"
 )
 
 # Install script
@@ -75,4 +78,5 @@ if (PLANNER_INSTALL AND NOT CMAKE_SKIP_INSTALL_RULES)
 		COMPONENT db
 		DESTINATION "${INSTALL_PLANNER_LIB_DIR}/db"
 	)
+	install(DIRECTORY DESTINATION "${INSTALL_PLANNER_LIB_DIR}/sha")
 endif()

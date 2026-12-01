@@ -73,11 +73,11 @@ std::string tests::load::ddos_plugin::serialize_statistics()
 	result += serialize_area_statistics(stats, observable_area::auth);
 	result += std::format(
 R"fmt(Auth distribution:
-	Login {}
+	Login {} (failed {})
 	Refresh {} (expired {})
 	Logup {} (unique violations {})
 )fmt",
-				stats.auth.logged,
+				stats.auth.logged, stats.auth.failed_login,
 				stats.auth.refreshed, stats.auth.expired_tokens,
 				stats.auth.registered, stats.auth.unique_registrate_failed
 			);

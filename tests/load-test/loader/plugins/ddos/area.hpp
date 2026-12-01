@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <chrono>
 #include <drogon/drogon.h>
@@ -25,7 +25,8 @@ namespace tests::load
 		{
 			std::string nickname;
 			std::string password;
-			std::string refresh_token;
+			std::string refresh_payload;
+			std::string refresh_signature;
 		};
 		enum state_t
 		{

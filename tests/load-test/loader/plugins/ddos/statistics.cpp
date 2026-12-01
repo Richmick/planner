@@ -1,4 +1,4 @@
-#include "../ddos.hpp"
+﻿#include "../ddos.hpp"
 
 using std::chrono::duration_cast;
 using std::chrono::milliseconds;
@@ -43,6 +43,7 @@ tests::load::statistics::auth_t& tests::load::statistics::auth_t::operator+=(con
 	logged += rhs.logged;
 	refreshed += rhs.refreshed;
 	registered += rhs.registered;
+	failed_login += rhs.failed_login;
 	expired_tokens += rhs.expired_tokens;
 	unique_registrate_failed += rhs.unique_registrate_failed;
 	resp += rhs.resp;
