@@ -43,6 +43,8 @@ target_sources("${PROJECT_NAME}" PRIVATE
 	"main.cpp"
 	"controllers/account.cpp"
 	"controllers/account.hpp"
+	"controllers/admin.cpp"
+	"controllers/admin.hpp"
 )
 drogon_create_views("${PROJECT_NAME}" "${CMAKE_CURRENT_SOURCE_DIR}/views" "${CMAKE_CURRENT_BINARY_DIR}" TRUE)
 
