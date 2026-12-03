@@ -111,7 +111,7 @@ drogon::Task< std::optional< std::pair< std::string, drogon::Cookie > > >
 						return signature_enc_max - 1;
 					});
 
-		res->second.setKey("PLANNER-JWT-SIG");
+		res->second.setKey(rtoken_cookie);
 		res->second.setValue(std::move(signature_enc));
 		res->second.setHttpOnly(true);
 		res->second.setSameSite(drogon::Cookie::SameSite::kStrict);
@@ -151,8 +151,8 @@ drogon::Task< api::response_t >
 	{
 		std::string_view header{token.data(), dot_offset};
 		std::string_view payload = std::string_view{token}.substr(dot_offset + 1);
-		std::string_view signature = req->getCookie("PLANNER-JWT-SIG");
-		LOG_INFO << "Validating token: " << header << '.' << payload << '.' << signature;
+		std::string_view signature = req->getCookie(rtoken_cookie);
+
 		if (signature.empty())
 		{
 			LOG_INFO << "Token missing fields";
@@ -202,15 +202,13 @@ drogon::Task< api::response_t >
 		}
 
 		// Signature validation
-		if (!state.decode(signature))
+		if (!state.decode(signature) || state.decoded.size() != crypto_auth_hmacsha256_BYTES)
 		{
 			LOG_INFO << "Invalid signature encoding";
 			co_return resp.k400_invalid_token;
 		}
-		std::uint8_t valid_hash[crypto_auth_hmacsha256_BYTES];
-		if (crypto_auth_hmacsha256_verify(valid_hash,
-					reinterpret_cast< const unsigned char* >(state.decoded.data()),
-					state.decoded.length(), key_iter->second.data()) != 0)
+		if (crypto_auth_hmacsha256_verify(reinterpret_cast< const unsigned char* >(state.decoded.data()),
+					reinterpret_cast< const unsigned char* >(token.data()), token.size(), key_iter->second.data()) != 0)
 		{
 			LOG_INFO << "Invalid signature";
 			co_return resp.k400_invalid_token;

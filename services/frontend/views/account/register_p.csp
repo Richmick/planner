@@ -34,7 +34,7 @@
 			</div>
 			<section class="auth-content" aria-labelledby="auth-title">
 				<h1 id="auth-title">Создать аккаунт</h1>
-				<form id="register-form" class="auth-form" action="/api/profiles/register" method="POST">
+				<form id="register-form" class="auth-form" action="/api/auth/logup" method="POST">
 					<input type="hidden" name="sessid" value="<%c++   $$ << sessid;   %>">
 					<label for="user-login">Логин</label>
 					<input type="text" id="user-login" name="nickname" autocomplete="username" required>

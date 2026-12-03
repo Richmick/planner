@@ -117,9 +117,9 @@ void api::gateway::proxy_plugin::pre_route(const drogon::HttpRequestPtr& req,
 		immediate_response(resp.k401_unauthorized);
 		return;
 	}
-	drogon::ContentType content = req->getContentType();
+	const std::string content_type = req->getHeader("Content-Type");
 	req->clearHeaders();
-	req->setContentTypeCode(content);
+	if (!content_type.empty()) req->setContentTypeString(content_type);
 	req->addHeader("user-id", std::to_string(user->id));
 	req->addHeader("user-name", user->name);
 
@@ -138,24 +138,17 @@ void api::gateway::proxy_plugin::pre_route(const drogon::HttpRequestPtr& req,
 
 void api::gateway::proxy_plugin::login_callback::operator()(drogon::ReqResult result, const api::response_t& resp)
 {
-	if ((result == drogon::ReqResult::Ok) && api::code::ok(resp->getStatusCode()))
+	if (result == drogon::ReqResult::Ok && api::code::ok(resp->getStatusCode()))
 	{
-		callback(responses::instance().k504_timeout);
-	}
-	else if (result != drogon::ReqResult::Ok)
-	{
-		callback(responses::instance().k502_bad_gateway);
-	}
-	else
-	{
-		if (api::code::ok(resp->getStatusCode()))
+		std::optional user = resp->as< std::optional< profile > >();
+		if (!user)
 		{
-			std::optional user = resp->as< std::optional< profile > >();
-			if (!user) return callback(responses::instance().k500_internal);
+			result = drogon::ReqResult::BadResponse;
+		}
+		else
+		{
 			session->modify([&user](auto& map) { map["profile"] = std::move(*user); });
 		}
-		resp->setPassThrough(true);
-		callback(resp);
 	}
 	service::proxy_callback::operator()(result, resp);
 }

@@ -8,14 +8,14 @@ void api::gateway::service::proxy_callback::operator()(drogon::ReqResult result,
 			const drogon::HttpResponsePtr& resp)
 {
 	assert(back != nullptr);
-	back->free_limit++;
+	if (back->healthcheck) back->free_limit++;
 	if (result == drogon::ReqResult::Ok)
 	{
 		resp->setPassThrough(true);
 		callback(resp);
 		return;
 	}
-	callback(responses::instance().k502_bad_gateway);
+	callback(result == drogon::ReqResult::Timeout ? responses::instance().k504_timeout : responses::instance().k502_bad_gateway);
 }
 
 api::gateway::backend::healthcheck_policy::operator bool() const noexcept
