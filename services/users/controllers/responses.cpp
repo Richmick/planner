@@ -1,4 +1,4 @@
-#include "profiles.hpp"
+﻿#include "profiles.hpp"
 
 api::users::ctrl::profiles::responses::responses()
 {
@@ -14,6 +14,10 @@ api::users::ctrl::profiles::responses::responses()
 				"\"msg\":\"password must be {}+ symbols\"}}}}", pw_min_length));
 	k400_unsupported_password->setBody("{\"error\":{\"code\":\"PW_UNSUPPORTED\","
 				"\"msg\":\"unsupported password - try to change it somehow\"}}");
+	k400_invalid_token->setBody("{\"error\":{\"code\":\"RTOKEN_INVALID\","
+				"\"msg\":\"invalid refresh token\"}}");
+	k400_expired_token->setBody("{\"error\":{\"code\":\"RTOKEN_EXPIRED\","
+				"\"msg\":\"refresh token already expired\"}}");
 
 	k500_db_error->setBody("{\"error\":{\"code\":\"INTERNAL_ERROR\","
 				"\"msg\":\"internal error\"}}");

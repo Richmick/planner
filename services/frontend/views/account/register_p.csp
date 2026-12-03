@@ -17,6 +17,7 @@
 	<title>Регистрация · Планер</title>
 	<script src="/account.js" defer></script>
 </head>
+
 <body class="auth-page">
 	<div class="auth-header">
 		<a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Планер</a>

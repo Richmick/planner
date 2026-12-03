@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+﻿cmake_minimum_required(VERSION 3.10)
 
 project("planner-gateway"
 	DESCRIPTION "Reverse proxy service for Planner appplication"
@@ -14,7 +14,7 @@ endif()
 
 # Parameters
 
-setup_cpp_std(Gateway 20)
+setup_cpp_std(Gateway 23)
 if (NOT DEFINED PLANNER_RUNTIME_OUTPUT_DIRECTORY)
 	set(PLANNER_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/service-executables")
 endif()
@@ -39,8 +39,9 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE Drogon::Drogon plannerlib)
 target_sources("${PROJECT_NAME}" PRIVATE
 	"main.cpp"
 	"plugins/service.cpp"
-	"plugins/proxying.cpp"
+	"plugins/service.hpp"
 	"plugins/responses.cpp"
+	"plugins/proxying.cpp"
 	"plugins/proxying.hpp"
 )
 
@@ -54,3 +55,21 @@ add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
 		"${CMAKE_CURRENT_SOURCE_DIR}/../../.ssl/"
 		"${PLANNER_RUNTIME_OUTPUT_DIRECTORY}/ssl/"
 )
+
+# Install script
+
+if (PLANNER_INSTALL AND NOT CMAKE_SKIP_INSTALL_RULES)
+	install(TARGETS "${PROJECT_NAME}"
+		RUNTIME DESTINATION "${INSTALL_PLANNER_BIN_DIR}" COMPONENT bin
+	)
+	install(FILES
+		"${PLANNER_CONFIG_DIRECTORY}/gateway.json"
+		COMPONENT cfg
+		DESTINATION "${INSTALL_PLANNER_LIB_DIR}/config"
+	)
+	install(DIRECTORY
+		"${CMAKE_CURRENT_SOURCE_DIR}/../../.ssl/"
+		COMPONENT ssl
+		DESTINATION "${INSTALL_PLANNER_LIB_DIR}/ssl"
+	)
+endif()
