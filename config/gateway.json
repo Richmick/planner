@@ -1,4 +1,4 @@
-{
+﻿{
 	"listeners":
 	[
 		{
@@ -24,7 +24,7 @@
 		"log":
 		{
 			"use_spdlog": false,
-			//"log_path": "./", // commented = stdout
+			//"log_path": "./logs/", // commented = stdout
 			"logfile_base_name": "planner_gateway",
 			"log_size_limit": 100000000,
 			"max_files": 0,
@@ -57,11 +57,12 @@
 		{
 			"name": "drogon::plugin::AccessLogger",
 			"dependencies": [],
-			"config": {
+			"config":
+			{
 				"use_spdlog": false,
-				//"log_path": "",
+				"log_path": "./logs/",
 				"log_format": "",
-				"log_file": "access.log",
+				"log_file": "gateway-access.log",
 				"log_size_limit": 0,
 				"use_local_time": true,
 				"log_index": 0
@@ -78,20 +79,36 @@
 					"frontend":
 					{
 						"address": "http://127.0.0.1:5700",
-						"same_client_to_same_backend": true,
+						"route": "ip-hash",
 						"connection_factor": 1
 					},
 					"users":
 					{
 						"address": "http://127.0.0.1:5701",
-						"same_client_to_same_backend": true,
-						"connection_factor": 1
+						"route": "ip-hash",
+						"connection_factor": 1,
+						"healthcheck":
+						{
+							"timeout": 5
+						}
 					},
 					"calendars":
 					{
 						"address": "http://127.0.0.1:5702",
-						"same_client_to_same_backend": true,
+						"timeout": 10,
+						"route": "ip-hash",
 						"connection_factor": 1
+					},
+					"scheduler":
+					{
+						"address": ["http://127.0.0.1:5703"],
+						"route": "lru",
+						"connection_factor": 1,
+						"free_limit": 100,
+						"healthcheck":
+						{
+							"timeout": 5
+						}
 					}
 				}
 			}

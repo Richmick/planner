@@ -6,8 +6,16 @@
 #endif
 #include <drogon/drogon.h>
 
+#undef max
+#undef min
+
 namespace api
 {
+	struct throwing_tag_t
+	{};
+	static constexpr inline throwing_tag_t throwing_tag;
+
+	using float_seconds = std::chrono::duration< double, std::ratio< 1 > >;
 	namespace code
 	{
 		using type = drogon::HttpStatusCode;
@@ -64,6 +72,8 @@ namespace api
 		using expected = std::expected< T, std::reference_wrapper< const api::response_t > >;
 		using unexpected = std::unexpected< std::reference_wrapper< const api::response_t > >;
 	#endif
+
+	std::string utc_now();
 
 	Json::Value prepare_array(const std::shared_ptr< std::vector< char > >& arr);
 	std::vector< std::size_t > prepare_vector(const std::shared_ptr< std::vector< char > >& arr);

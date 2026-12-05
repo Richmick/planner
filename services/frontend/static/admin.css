@@ -1,0 +1,32 @@
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th, .data-table td {
+	padding: 0.7rem;
+	border: 1px solid #cbd5e1;
+	text-align: left;
+}
+.data-table thead th { background: #1e3a8a; color: #fff; }
+.data-table .group__header th { padding: 0; }
+.group__button {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: 100%;
+	padding: 0.7rem;
+	border: 0;
+	background: #dbeafe;
+	color: #172554;
+	font: inherit;
+	font-weight: 700;
+	text-align: left;
+	cursor: pointer;
+}
+.group__button:focus-visible {
+	outline: 3px solid #f59e0b;
+	outline-offset: -3px;
+}
+.group__arrow { transition: transform 0.15s ease; }
+.group__button[aria-expanded="true"] .group__arrow {
+	transform: rotate(90deg);
+}

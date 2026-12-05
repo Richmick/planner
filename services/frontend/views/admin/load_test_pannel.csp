@@ -1,0 +1,232 @@
+<%layout views/main_layout.csp %>
+
+<link rel="stylesheet" href="/account.css">
+<link rel="stylesheet" href="/admin.css">
+
+<h1>Панель управления нагрузочным тестированием</h1>
+<div id="error-place"></div>
+<button id="clean_error">Очистить ошибку</button>
+
+<div id="load-pannel">
+	<h1>Оперируемые логи</h1>
+	<label>
+		Адрес сервера тестов
+		<input id="url_link" type="text"/>
+	</label>
+	<button id="refresh_list_button">Обновить список логов</button>
+	<div id="loglist_root">
+		Known logs:
+	</div>
+</div>
+
+<div id="logs-pannel">
+	<button id="start_button">Запуск</button>
+	<button id="stop_button">Остановка</button>
+	<h1>Результаты запусков</h1>
+	<div class="table-scroll">
+		<table id="logs-table" class="data-table">
+			<thead>
+				<tr>
+					<th id="service" scope="col">Сервис</th>
+					<th id="timestamp" scope="col">Временная метка</th>
+					<th id="payload" scope="col">Сообщение</th>
+				</tr>
+			</thead>
+			<tbody class="group">
+				<tr class="group__header">
+					<th id="start-1" colspan="3" scope="rowgroup">
+						<button class="group__button" type="button" aria-expanded="true" aria-controls="group-start-1">
+							<span class="group__arrow" aria-hidden="true">▸</span>
+							Старт №1
+						</button>
+					</th>
+				</tr>
+			</tbody>
+			<tbody id="group-start-1" class="group__rows">
+				<tr>
+					<th id="res-1" headers="service start-1" colspan="3" scope="rowgroup" style="text-align: center;">Finished</th>
+				</tr>
+				<tr>
+					<th id="msg-1-1" headers="service start-1" scope="row">Users</th>
+					<td headers="timestamp start-1 msg-1-1">11:00</td>
+					<td headers="payload start-1 msg-1-1">Allo</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+	const test_host_guess = 'http://' + window.location.host;
+	const url_link_form = document.getElementById('url_link');
+	const error_anchor = document.getElementById('error-place');
+	url_link_form.hint = test_host_guess;
+	url_link_form.value = test_host_guess;
+	function fetch_test_host(rel_url, args, suc_cb, err_cb, timeout = 3000)
+	{
+		args.signal = AbortSignal.timeout(timeout);
+		return fetch(url_link_form.value + rel_url, args)
+				.then((resp) => {
+					if (!resp.ok) {
+						err_cb();
+						resp.json()
+							.then(showError)
+							.catch((e) => setError("Нераспознанная ошибка от сервера (Код " + code + "): " + e + "\nСырая ошибка: " + resp.text()));
+						return;
+					}
+					suc_cb();
+				})
+				.catch((e) => {
+					err_cb();
+					setError('Не удалось выполнить запрос: ' + e.message);
+				});
+	}
+	const clean_error = document.getElementById('clean_error');
+	clean_error.onclick = () => {error_anchor.innerHTML = ''; error_anchor.className = '';};
+	const refresh_but = document.getElementById('refresh_list_button');
+	function refresh_logs_list()
+	{
+		refresh_but.disabled = true;
+		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => resp.json().then(() => {
+					let list_root = document.getElementById('loglist_root');
+					for (let service in obj)
+					{
+						let list = document.createElement('ul');
+						list.append(service);
+						for (let line of obj[service])
+						{
+							let val = document.createElement('li');
+							val.value = line;
+							list.appendChild(val);
+						}
+						list_root.appendChild(list);
+					}
+				}), () => {refresh_but.disabled = false;});
+	}
+	const start_but = document.getElementById('start_button');
+	const stop_but = document.getElementById('stop_button');
+	function start_test()
+	{
+		start_but.disabled = true;
+		stop_but.disabled = true;
+		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => {},
+				() => {start_but.disabled = false; stop_but.disabled = false;});
+	}
+	function stop_test()
+	{
+		start_but.disabled = true;
+		stop_but.disabled = true;
+		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => {},
+				() => {start_but.disabled = false; stop_but.disabled = false;});
+	}
+	refresh_but.onclick = refresh_logs_list;
+	start_but.onclick = start_test;
+</script>
+
+<script>
+	const log_table = document.getElementById('logs-table');
+	let start_id = 0;
+	let heads = [];
+	function create_section(istart)
+	{
+		let head_body = document.createElement('tbody');
+		head_body.className = 'group';
+		let head_row = document.createElement('tr');
+		head_row.className = 'group__header';
+		let head_cell = document.createElement('th');
+		head_cell.id = 'start-' + istart;
+		head_cell.colSpan = '3';
+		head_cell.scope = 'rowgroup';
+		let head_button = document.createElement('button');
+		head_button.className = 'group__button';
+		head_button.ariaExpanded = 'true';
+		let head_span = document.createElement('span');
+		head_span.className = 'group__arrow';
+		head_span['aria-hidden'] = 'true';
+		head_span.innerHTML = '▸';
+		head_button.appendChild(head_span);
+		head_button.append('Старт №' + istart);
+		head_cell.appendChild(head_button);
+		head_row.appendChild(head_cell);
+		head_body.appendChild(head_row);
+		log_table.appendChild(head_body);
+
+		let res_body = document.createElement('tbody');
+		res_body.id = 'group-start-' + istart;
+		res_body.className = 'group__rows';
+		let res_row = document.createElement('tr');
+		let res_cell = document.createElement('th');
+		res_cell.id = 'res-' + istart;
+		res_cell.scope = 'row';
+		res_cell.headers = 'service ' + head_cell.id;
+		res_cell.innerHTML = 'Основная статистика';
+		let res_msg = document.createElement('td');
+		res_msg.colSpan = '3';
+		res_msg.scope = 'rowgroup';
+		res_msg.headers = 'timestamp ' + head_cell.id + res_cell.id;
+		res_msg.style = 'text-align: center;';
+		res_msg.innerHTML = '<-- Назавершено -->';
+		res_row.appendChild(res_cell);
+		res_row.appendChild(res_msg);
+		res_body.appendChild(res_row);
+		log_table.appendChild(res_body);
+
+		head_button.setAttribute('aria-controls', res_body.id);
+	}
+	function update_result(result)
+	{
+		let cell = document.getElementById('res-1');
+		cell.innerHTML = result;
+	}
+	function append_log_msg(istart, service, msg)
+	{
+		let timestamp = "";
+		let subbody = document.getElementById('group-start-' + istart);
+		let row = document.createElement('tr');
+		
+		let service_cell = document.createElement('th');
+		service_cell.id = `msg-${istart}-${++heads[istart]}`;
+		service_cell.headers = "service start-" + istart;
+		service_cell.scope = "row";
+		service_cell.innerHTML = service;
+		let timestamp_cell = document.createElement('td');
+		timestamp_cell.headers = `timestamp start-${istart} ${service_cell.id}`;
+		timestamp_cell.innerHTML = timestamp;
+		let msg_cell = document.createElement('td');
+		msg_cell.headers = timestamp_cell.headers;
+		msg_cell.innerHTML = msg;
+
+		row.appendChild(service_cell);
+		row.appendChild(timestamp_cell);
+		row.appendChild(msg_cell);
+		subbody.appendChild(row);
+	}
+</script>
+
+<script>
+	function setGroupState(button, expanded) {
+		const groupId = button.getAttribute('aria-controls');
+		const rows = document.getElementById(groupId);
+		button.setAttribute('aria-expanded', String(expanded));
+		if (rows) rows.hidden = !expanded;
+	}
+	
+	document.querySelectorAll('.data-table').forEach((table) => {
+		table.addEventListener('click', (event) => {
+			const button = event.target.closest('.group__button');
+			if (!button || !table.contains(button)) return;
+			const expanded = button.getAttribute('aria-expanded') === 'true';
+			setGroupState(button, !expanded);
+		});
+
+		document.querySelectorAll('[data-groups-action]').forEach((control) => {
+			control.addEventListener('click', () => {
+				const expanded = control.dataset.groupsAction === 'open';
+				table.querySelectorAll('.group__button').forEach((button) => {
+					setGroupState(button, expanded);
+				});
+			});
+		});
+	});
+</script>

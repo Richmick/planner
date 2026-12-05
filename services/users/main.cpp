@@ -30,6 +30,14 @@ int main(int argc, const char* const* argv)
 		return 2;
 	}
 	LOG_INFO << "Users started. Listening...";
-	drogon::app().run();
+	try
+	{
+		drogon::app().run();
+	}
+	catch (const std::exception& e)
+	{
+		LOG_FATAL << "failed to start: " << e.what();
+		return 2;
+	}
 	LOG_INFO << "Users exited successfully";
 }

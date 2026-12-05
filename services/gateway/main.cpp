@@ -1,4 +1,4 @@
-#include <drogon/drogon.h>
+﻿#include <drogon/drogon.h>
 #include <http_utils.hpp>
 
 int main(int argc, const char* const* argv)
@@ -22,6 +22,13 @@ int main(int argc, const char* const* argv)
 		LOG_FATAL << "failed to load config \"" << config_file << "\": " << e.what();
 		return 2;
 	}
-	//drogon::app().setExceptionHandler();
-	drogon::app().run();
+	try
+	{
+		drogon::app().run();
+	}
+	catch (const std::exception& e)
+	{
+		LOG_FATAL << "failed to startup (configuration done): " << e.what();
+		return 2;
+	}
 }
