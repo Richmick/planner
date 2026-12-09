@@ -1,0 +1,78 @@
+﻿{
+	"listeners":
+	[
+		{
+			"address": "127.0.0.1",
+			"port": 80
+		}
+	],
+	"app":
+	{
+		"number_of_threads": 4,
+		"log":
+		{
+			"use_spdlog": false,
+			//"log_path": "./logs/", // commented = stdout
+			"logfile_base_name": "load-test",
+			"log_size_limit": 100000000,
+			"max_files": 10,
+			"log_level": "DEBUG",
+			"display_local_time": false
+		},
+		"run_as_daemon": false,
+		"handle_sig_term": true,
+		"relaunch_on_error": false,
+		"keepalive_requests": 0,
+		"pipelining_requests": 0,
+		"gzip_static": true,
+		"br_static": true
+	},
+	"plugins":
+	[
+		{
+			"name": "tests::load::ddos_plugin",
+			"dependencies": [],
+			"config":
+			{
+				"gateway": "https://127.0.0.1",
+				"pools":
+				{
+					"auth":
+					{
+						"max_queries": 1000,
+						"retries": 2,
+						"timeout": 10,
+						"QOS_groups": [0.5, 1, 2, 5]
+					},
+					"sched":
+					{
+						"query_density": // or "query_density": 1.0 (=> global)
+						{
+							"type": "user", // global, thread, user
+							"value": 4
+						},
+						"timeout": 5,
+						"max_queries": 100,
+						"QOS_groups": [0.1, 0.3, 0.6, 1, 2.5]
+					}
+				},
+				"log_files":
+				{
+					"users": "./logs/users",
+					"users_access": "./logs/users-access",
+					"gateway": "./logs/gateway",
+					"gateway_access": "./logs/gateway-access",
+					"sched": ["./logs/scheduler"],
+					"sched_access": ["./logs/scheduler-access"]
+				},
+				"logins": "./test/data/logins.txt",
+				"frame_delay": 1,
+				"users_per_thread": 10,
+				"start_max_thread_auth_queue": 1,
+				"retry_429_timeout": 5, // default
+				"scheme": "sequence", // sequence, mixed
+				"refresh_cookie_key": "PLANNER-JWT-SIG"
+			}
+		}
+	]
+}
