@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+﻿cmake_minimum_required(VERSION 3.10)
 
 project("planner-load-test-loader"
 	DESCRIPTION "DDoS client"
@@ -35,7 +35,7 @@ set_target_properties("${PROJECT_NAME}" PROPERTIES
 target_include_directories("${PROJECT_NAME}" PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 )
-target_link_libraries("${PROJECT_NAME}" PRIVATE Drogon::Drogon)
+target_link_libraries("${PROJECT_NAME}" PRIVATE Drogon::Drogon plannerlib)
 target_sources("${PROJECT_NAME}" PRIVATE
 	"main.cpp"
 	"plugins/ddos/lifecycle.cpp"

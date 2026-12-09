@@ -5,7 +5,7 @@ void tests::load::ddos_plugin::safe_init(const Json::Value& cfg)
 	std::unique_lock lock{rw_mutex};
 
 	// Global
-	gateway_ = cfg.get("address", "https://127.0.0.1").asString();
+	gateway = cfg.get("gateway", "https://localhost").asString();
 	status.users_per_thread = cfg.get("users_per_thread", status.users_per_thread).as< std::size_t >();
 	status.frame_delay = float_seconds{cfg.get("frame_delay", status.frame_delay.count()).as< double >()};
 	status.max_init_thread_queue = cfg.get("start_max_thread_auth_queue", status.max_init_thread_queue).as< std::size_t >();

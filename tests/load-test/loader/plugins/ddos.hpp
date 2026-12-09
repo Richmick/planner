@@ -27,6 +27,7 @@ namespace tests::load
 		std::filesystem::path gateway_logs, gateway_access_logs, users_logs, users_access_logs;
 		std::vector< std::string > sched_logs, sched_access_logs;
 		std::string refresh_cookie_key;
+		std::string gateway;
 
 		/// Initialize service data (called when drogon::app().run())
 		void initAndStart(const Json::Value& cfg) override;
@@ -45,7 +46,6 @@ namespace tests::load
 		std::ifstream logins_file_;
 		std::filesystem::path logins_filename_;
 
-		std::string gateway_;
 
 		/// Exception throwing init
 		void safe_init(const Json::Value& cfg);

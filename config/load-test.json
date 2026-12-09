@@ -2,7 +2,7 @@
 	"listeners":
 	[
 		{
-			"address": "localhost",
+			"address": "127.0.0.1",
 			"port": 80
 		}
 	],
@@ -52,7 +52,7 @@
 							"value": 4
 						},
 						"timeout": 5,
-						"max_queries": 10000,
+						"max_queries": 100,
 						"QOS_groups": [0.1, 0.3, 0.6, 1, 2.5]
 					}
 				},

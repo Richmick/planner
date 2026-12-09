@@ -1,4 +1,4 @@
-# Idea
+﻿# Idea
 C++ planner microservice app
 
 When there are a lot of tasks it is difficult to keep an up-to-date schedule, especially if you don't know enough about your tasks (start time, place, duration, etc.).  When you need to reschedule existing tasks you often have to reorder them due to intersections, dependencies and limited resources. The same happens when you first build a schedule. The idea of this app is to automate such routine processes and make daily schedule management easier
@@ -6,7 +6,7 @@ When there are a lot of tasks it is difficult to keep an up-to-date schedule, es
 # Solution
 
 ## Microservices
-This web application is based on 6 services: 4 REST API, 1 frontend and 1 gateway (reverse proxy). 
+This web application is based on 6 services: 4 REST API, 1 frontend and 1 gateway
 ### List
 0. gateway - backend gate (reverse proxy)
 1. frontend (port 5700) - static files + views
@@ -37,6 +37,10 @@ Conan will show you path to profile (probably `C:\Users\<USER>\.conan2\profiles`
 conan profile show -pr default
 ```
 
+> [!NOTE]
+> If you want to use PostgreSql, you should add postgreSql database installation path (like `<prefix>\PostgreSQL\19`=`<postgres-root>`, same version is not required) to cmake search directories (e.g. add it to %path%) and add libpq.dll to windows search path (e.g. add `<postgres-root>\bin` to path)
+> Another way is to uncomment `#libpq` inside `./conanfile.txt` (but it usually brokes linking drogon library to executables)
+
 Clone Drogon:
 ```shell
 git clone https://github.com/drogonframework/drogon.git
@@ -48,7 +52,7 @@ Build it (with your own `<PATH_TO_INSTALL>`):
 mkdir build
 cd build
 conan install .. -pr default --output-folder . --build=missing
-cmake ..  -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE="conan_toolchain.cmake" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_INSTALL_PREFIX=<PATH_TO_INSTALL> -DLIBPQ_BATCH_MODE=OFF
+cmake .. -DCMAKE_TOOLCHAIN_FILE="conan_toolchain.cmake" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_INSTALL_PREFIX=<PATH_TO_INSTALL> -DLIBPQ_BATCH_MODE=OFF
 cmake --build . --parallel --target install
 ```
 ### Project setup
@@ -59,6 +63,11 @@ cd planner
 git submodule update --init --recursive
 ```
 Generate ssl certificates (openssl will request some data from stdin):
+- with native openssl:
+```shell
+openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes
+```
+- with docker:
 ```shell
 docker compose up -d --build
 docker compose exec -w /app/.ssl planner openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes

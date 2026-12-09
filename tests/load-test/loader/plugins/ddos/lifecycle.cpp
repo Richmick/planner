@@ -87,7 +87,7 @@ void tests::load::ddos_plugin::thread_init(thread_data& gen, std::uint64_t seed,
 	for (std::size_t i = 0; i < status.users_per_thread; i++)
 	{
 		drogon::HttpClientPtr& client = gen.users[i].client;
-		if (!client) client = drogon::HttpClient::newHttpClient(gateway_, loop, false, false);
+		if (!client) client = drogon::HttpClient::newHttpClient(gateway, loop, false, false);
 		client->enableCookies();
 		if (gen.users[i].local_id == 0) gen.users[i].local_id = ++status.local_users;
 		if (i < status.max_init_thread_queue)

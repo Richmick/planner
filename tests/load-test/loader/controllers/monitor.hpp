@@ -1,7 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <drogon/HttpController.h>
 #include <drogon/WebSocketController.h>
+#include <http_utils.hpp>
 
 namespace tests::load
 {
@@ -13,6 +14,16 @@ namespace tests::load
 		void start(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback);
 		void stop(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback);
 		void get_logs(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback, std::string service);
+
+	private:
+		struct responses
+		{
+		public:
+			api::response_t k204_ok = api::response::new_response(api::code::k204_no_content);
+
+			responses();
+		};
+		responses resp;
 	};
 	class socket: public drogon::WebSocketController< socket >
 	{

@@ -8,21 +8,25 @@
 <button id="clean_error">Очистить ошибку</button>
 
 <div id="load-pannel">
-	<h1>Оперируемые логи</h1>
+	<h1>Настройки</h1>
 	<label>
 		Адрес сервера тестов
 		<input id="url_link" type="text"/>
 	</label>
 	<button id="refresh_list_button">Обновить список логов</button>
 	<div id="loglist_root">
-		Known logs:
+		<h2>Список логов</h2>
 	</div>
 </div>
 
 <div id="logs-pannel">
+	<h1>Управление</h1>
+	<label>
+		<button id="reconnect_button">Подключиться</button>
+	</label>
 	<button id="start_button">Запуск</button>
 	<button id="stop_button">Остановка</button>
-	<h1>Результаты запусков</h1>
+	<h2>Результаты запусков</h2>
 	<div class="table-scroll">
 		<table id="logs-table" class="data-table">
 			<thead>
@@ -32,26 +36,6 @@
 					<th id="payload" scope="col">Сообщение</th>
 				</tr>
 			</thead>
-			<tbody class="group">
-				<tr class="group__header">
-					<th id="start-1" colspan="3" scope="rowgroup">
-						<button class="group__button" type="button" aria-expanded="true" aria-controls="group-start-1">
-							<span class="group__arrow" aria-hidden="true">▸</span>
-							Старт №1
-						</button>
-					</th>
-				</tr>
-			</tbody>
-			<tbody id="group-start-1" class="group__rows">
-				<tr>
-					<th id="res-1" headers="service start-1" colspan="3" scope="rowgroup" style="text-align: center;">Finished</th>
-				</tr>
-				<tr>
-					<th id="msg-1-1" headers="service start-1" scope="row">Users</th>
-					<td headers="timestamp start-1 msg-1-1">11:00</td>
-					<td headers="payload start-1 msg-1-1">Allo</td>
-				</tr>
-			</tbody>
 		</table>
 	</div>
 </div>
@@ -63,6 +47,17 @@
 	const error_anchor = document.getElementById('error-place');
 	url_link_form.hint = test_host_guess;
 	url_link_form.value = test_host_guess;
+
+	function create_socket()
+	{
+		let url = new URL(url_link_form.value);
+		if (url.protocol == 'http:') url.protocol = 'ws:';
+		else url.protocol = 'wss:';
+		url.pathname = '/api/load-test/status';
+		return new WebSocket(url);
+	}
+	let connection = create_socket();
+
 	function fetch_test_host(rel_url, args, suc_cb, err_cb, timeout = 3000)
 	{
 		args.signal = AbortSignal.timeout(timeout);
@@ -88,7 +83,7 @@
 	function refresh_logs_list()
 	{
 		refresh_but.disabled = true;
-		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => resp.json().then(() => {
+		fetch_test_host('/api/load-test/logs', {method: "GET"}, (resp) => resp.json().then(() => {
 					let list_root = document.getElementById('loglist_root');
 					for (let service in obj)
 					{
@@ -110,18 +105,19 @@
 	{
 		start_but.disabled = true;
 		stop_but.disabled = true;
-		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => {},
+		fetch_test_host('/api/load-test/start', {method: "POST"}, (resp) => {},
 				() => {start_but.disabled = false; stop_but.disabled = false;});
 	}
 	function stop_test()
 	{
 		start_but.disabled = true;
 		stop_but.disabled = true;
-		fetch_test_host('/test/load/log-list', {method: "GET"}, (resp) => {},
+		fetch_test_host('/api/load-test/stop', {method: "POST"}, (resp) => {},
 				() => {start_but.disabled = false; stop_but.disabled = false;});
 	}
 	refresh_but.onclick = refresh_logs_list;
 	start_but.onclick = start_test;
+	stop_but.onclick = stop_test;
 </script>
 
 <script>

@@ -1,11 +1,19 @@
-#include "monitor.hpp"
+﻿#include "monitor.hpp"
+
 #include <plugins/ddos.hpp>
+#include <http_utils.hpp>
+
+tests::load::monitor::responses::responses()
+{
+	ddos_plugin& plugin = ddos_plugin::instance();
+	k204_ok->addHeader("Access-Control-Allow-Origin", plugin.gateway);
+}
 
 void tests::load::monitor::initPathRouting()
 {
-	ADD_METHOD_TO(monitor::start, "/load-test/start", drogon::Post, drogon::Options);
-	ADD_METHOD_TO(monitor::stop, "/load-test/stop", drogon::Post, drogon::Options);
-	ADD_METHOD_TO(monitor::get_logs, "/load-test/logs/{1:service}", drogon::Get, drogon::Options);
+	ADD_METHOD_TO(monitor::start, "/api/load-test/start", drogon::Post, drogon::Options);
+	ADD_METHOD_TO(monitor::stop, "/api/load-test/stop", drogon::Post, drogon::Options);
+	ADD_METHOD_TO(monitor::get_logs, "/api/load-test/logs/{1:service}", drogon::Get, drogon::Options);
 }
 void tests::load::monitor::get_logs(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback, std::string service)
 {
@@ -57,11 +65,13 @@ void tests::load::monitor::get_logs(const drogon::HttpRequestPtr& req, drogon::A
 }
 void tests::load::monitor::start(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback)
 {
-
+	ddos_plugin::instance().start();
+	callback(resp.k204_ok);
 }
 void tests::load::monitor::stop(const drogon::HttpRequestPtr& req, drogon::AdviceCallback&& callback)
 {
 	ddos_plugin::instance().stop();
+	callback(resp.k204_ok);
 }
 
 tests::load::socket* tests::load::socket::instance_ = nullptr;
@@ -72,7 +82,7 @@ tests::load::socket::socket()
 }
 void tests::load::socket::initPathRouting()
 {
-	WS_PATH_ADD("/load-test/status");
+	WS_PATH_ADD("/api/load-test/status");
 }
 tests::load::socket& tests::load::socket::instance()
 {
