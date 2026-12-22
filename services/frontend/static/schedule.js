@@ -58,10 +58,11 @@
 			const data = JSON.parse(localStorage.getItem(key));
 			return {
 				tasks: (data?.tasks ?? []).filter((task) => typeof task?.id === "string" && typeof task.name === "string"),
+				settings: new Map(Object.entries(data?.settings ?? {})),
 				placements: new Map(Object.entries(data?.placements ?? {}))
 			};
 		} catch {
-			return { tasks: [], placements: new Map() };
+			return { tasks: [], settings: new Map(), placements: new Map() };
 		}
 	}
 
@@ -113,9 +114,16 @@
 					<label>Дата <input id="schedule-move-date" type="date" required></label>
 					<label>Время <input id="schedule-move-time" type="time" required></label>
 				</div>
+				<p id="task-info" class="task-info"></p>
+				<label class="lock-task"><input type="checkbox" id="task-fixed"> Закрепить время</label>
+				<div class="schedule-dialog-fields task-limits">
+					<label>Начать не раньше <input id="task-after" type="datetime-local"></label>
+					<label>Закончить не позже <input id="task-before" type="datetime-local"></label>
+				</div>
 				<p id="schedule-move-error" class="calendar-feedback error" role="alert" hidden></p>
 				<div class="schedule-dialog-actions">
 					<button id="schedule-move-save" class="button-primary" type="submit">Запланировать</button>
+					<button id="task-settings" type="button">Сохранить настройки</button>
 					<button id="schedule-move-pool" type="button">В пул задач</button>
 					<button id="schedule-remove-task" class="button-danger" type="button">Удалить задачу</button>
 					<button id="schedule-move-cancel" type="button">Отмена</button>
@@ -139,11 +147,16 @@
 		const dialog = makeDialog();
 		const moveDate = dialog.querySelector("#schedule-move-date");
 		const moveTime = dialog.querySelector("#schedule-move-time");
+		const fixed = dialog.querySelector("#task-fixed");
+		const after = dialog.querySelector("#task-after");
+		const before = dialog.querySelector("#task-before");
+		const settingsButton = dialog.querySelector("#task-settings");
+		const saveButton = dialog.querySelector("#schedule-move-save");
 		const moveError = dialog.querySelector("#schedule-move-error");
 		const poolButton = dialog.querySelector("#schedule-move-pool");
 		const removeButton = dialog.querySelector("#schedule-remove-task");
 		const storageKey = "planner.schedule." + (localStorage.getItem("user-id") || "guest");
-		const { tasks: localTasks, placements } = readState(storageKey);
+		const { tasks: localTasks, settings, placements } = readState(storageKey);
 		let weekly = !matchMedia("(max-width: 700px)").matches;
 		let anchor = midnight(new Date());
 		let datedEvents = [];
@@ -165,20 +178,41 @@
 
 		function persist() {
 			try {
-				localStorage.setItem(storageKey, JSON.stringify({ tasks: localTasks, placements: Object.fromEntries(placements) }));
+				localStorage.setItem(storageKey, JSON.stringify({ tasks: localTasks, settings: Object.fromEntries(settings), placements: Object.fromEntries(placements) }));
 			} catch {
 				setStatus("Расстановка не сохранилась. Браузер не разрешил запись.", true);
 			}
 		}
 
+		function duration(task) {
+			return task.interval ? task.interval.end - task.interval.start : 30 * minute;
+		}
+
+		function locked(task) {
+			return task.finished || task.event?.restrictions?.fixed || settings.get(task.key)?.fixed;
+		}
+
+		function bounds(task, rules = settings.get(task.key)) {
+			const earliest = parseTime(task.event?.start_after);
+			const latest = parseTime(task.event?.finish_before);
+			return {
+				min: Math.max(earliest?.getTime() ?? -Infinity, Date.parse(rules?.after) || -Infinity),
+				max: Math.min(latest?.getTime() ?? Infinity, Date.parse(rules?.before) || Infinity) - duration(task)
+			};
+		}
+
+		function fits(task, start, rules) {
+			const { min, max } = bounds(task, rules);
+			return start >= min && start <= max;
+		}
+
 		function effectiveInterval(task) {
-			if (task.finished) return task.interval;
+			if (task.finished || task.event?.restrictions?.fixed) return task.interval;
 			const placement = placements.get(task.key);
 			if (placement === null) return null;
 			const start = parseTime(placement);
-			if (!start) return task.interval;
-			const duration = task.interval ? task.interval.end - task.interval.start : 30 * minute;
-			return { start, end: new Date(start.getTime() + duration) };
+			if (!start || !fits(task, start)) return task.interval;
+			return { start, end: new Date(start.getTime() + duration(task)) };
 		}
 
 		function collectTasks() {
@@ -192,12 +226,14 @@
 		function makeCard(task, className, time) {
 			const card = element("button", className);
 			card.type = "button";
-			card.draggable = !task.finished;
+			card.draggable = !locked(task);
+			card.classList.toggle("is-fixed", locked(task));
 			card.setAttribute("aria-label", [task.name, time, task.finished && "Завершено"].filter(Boolean).join(", "));
 			card.dataset.taskKey = task.key;
 			card.classList.toggle("is-local", Boolean(task.local));
 			card.classList.toggle("is-finished", Boolean(task.finished));
 			card.title = time ? `${time} · ${task.name}` : task.name;
+			if (locked(task)) card.title += " · Время закреплено";
 			if (time) card.append(element("span", "schedule-event-time", time));
 			card.append(element("span", "schedule-event-name", task.name));
 			return card;
@@ -345,20 +381,64 @@
 			return card ? taskIndex.get(card.dataset.taskKey) : null;
 		}
 
+		function localStamp(date) {
+			return dateKey(date) + "T" + timeLabel(minutesFromMidnight(date));
+		}
+
+		function taskInfo(task) {
+			const info = [Math.round(duration(task) / minute) + " мин"];
+			if (task.event) info.push("Календарь №" + task.event.calendar_id);
+			if (task.finished) info.push("Завершено");
+			if (locked(task)) info.push("Время закреплено");
+			const { min, max } = bounds(task);
+			if (Number.isFinite(min)) info.push("Начало от " + new Date(min).toLocaleString("ru-RU"));
+			if (Number.isFinite(max)) info.push("Конец до " + new Date(max + duration(task)).toLocaleString("ru-RU"));
+			return info.join(" · ");
+		}
+
 		function openTask(task) {
 			selected = task;
 			const interval = effectiveInterval(task);
+			const rules = settings.get(task.key);
 			dialog.querySelector("#schedule-move-title").textContent = task.name;
+			dialog.querySelector("#task-info").textContent = taskInfo(task);
 			moveDate.value = dateKey(interval?.start ?? anchor);
 			moveTime.value = interval ? timeLabel(minutesFromMidnight(interval.start)) : "09:00";
+			fixed.checked = Boolean(locked(task));
+			fixed.disabled = Boolean(task.finished || task.event?.restrictions?.fixed);
+			after.value = rules?.after ?? "";
+			before.value = rules?.before ?? "";
+			after.disabled = before.disabled = fixed.disabled;
 			moveError.hidden = true;
-			poolButton.hidden = !interval;
 			removeButton.hidden = !task.local && !task.event?.can_delete;
-			poolButton.hidden ||= task.finished;
-			dialog.querySelector("#schedule-move-save").hidden = Boolean(task.finished);
-			moveDate.disabled = moveTime.disabled = Boolean(task.finished);
+			settingsButton.hidden = fixed.disabled;
+			saveButton.hidden = Boolean(locked(task));
+			poolButton.hidden = !interval || locked(task);
+			moveDate.disabled = moveTime.disabled = Boolean(locked(task));
 			dialog.showModal();
 		}
+
+		function fail(message) {
+			moveError.textContent = message;
+			moveError.hidden = false;
+		}
+
+		function saveRules(task, start) {
+			const rules = { fixed: fixed.checked, after: after.value, before: before.value };
+			const { min, max } = bounds(task, rules);
+			if (min > max) return fail("В этом промежутке не хватает времени для задачи.");
+			if (rules.fixed && !start) return fail("Сначала назначьте время кнопкой «Запланировать».");
+			if (start && !fits(task, start, rules)) return fail("Время задачи выходит за разрешённые границы.");
+			settings.set(task.key, rules);
+			return true;
+		}
+
+		settingsButton.addEventListener("click", () => {
+			if (!saveRules(selected, effectiveInterval(selected)?.start)) return;
+			dialog.close();
+			persist();
+			render();
+		});
 
 		function moveTask(task, start) {
 			placements.set(task.key, start?.toISOString() ?? null);
@@ -387,14 +467,18 @@
 			const fraction = (event.clientY - rect.top) / rect.height;
 			const startMinute = Math.min(1425, Math.max(0, Math.round(fraction * 96) * 15));
 			const start = localTime(target.dataset.date, timeLabel(startMinute));
-			if (start) moveTask(task, start);
+			if (start && fits(task, start)) moveTask(task, start);
 			else setStatus("В этот день выбранное время недоступно.", true);
 		}
 
 		function enableDrop(node, findTarget) {
 			node.addEventListener("dragstart", (event) => {
 				dragged = taskFrom(event.target);
-				if (!dragged) return;
+				if (!dragged || locked(dragged)) {
+					dragged = null;
+					event.preventDefault();
+					return;
+				}
 				event.dataTransfer.effectAllowed = "move";
 				event.dataTransfer.setData("text/plain", dragged.key);
 			});
@@ -439,7 +523,7 @@
 
 		dialog.querySelector("form").addEventListener("submit", (event) => {
 			event.preventDefault();
-			if (!selected || selected.finished) return;
+			if (!selected || locked(selected)) return;
 			const start = localTime(moveDate.value, moveTime.value);
 			if (!start) {
 				moveError.textContent = "Выберите время, которое существует в этот день.";
@@ -448,6 +532,7 @@
 			}
 			const days = visibleDays(anchor, weekly);
 			const task = selected;
+			if (!saveRules(task, start)) return;
 			dialog.close();
 			moveTask(task, start);
 			if (start < days[0] || start >= addDays(days.at(-1), 1)) setView(start);
@@ -456,7 +541,7 @@
 		poolButton.addEventListener("click", () => {
 			const task = selected;
 			dialog.close();
-			if (task) moveTask(task, null);
+			if (task && !locked(task)) moveTask(task, null);
 		});
 		removeButton.addEventListener("click", async () => {
 			const task = selected;
@@ -466,6 +551,7 @@
 				if (index === -1) return;
 				localTasks.splice(index, 1);
 				placements.delete(task.key);
+				settings.delete(task.key);
 			} else {
 				if (!task.event.can_delete || !confirm("Удалить событие со всеми его интервалами для всех участников календаря?")) return;
 				const id = task.event.event_id;
@@ -485,8 +571,10 @@
 				}
 				activeEvents = activeEvents.filter((item) => item.event_id !== id);
 				datedEvents = datedEvents.filter((item) => item.event_id !== id);
-				for (const key of placements.keys()) {
-					if (key.startsWith("event:" + id + ":")) placements.delete(key);
+				for (const store of [placements, settings]) {
+					for (const key of store.keys()) {
+						if (key.startsWith("event:" + id + ":")) store.delete(key);
+					}
 				}
 			}
 			if (selected === task) dialog.close();

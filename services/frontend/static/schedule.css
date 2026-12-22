@@ -343,3 +343,12 @@
 	.schedule-scroll { max-height: 52vh; }
 	.schedule-grid { --hour-size: 48px; }
 }
+
+.task-info { color: var(--muted); font-size: 0.83rem; line-height: 1.5; overflow-wrap: anywhere; }
+.lock-task { display: flex; gap: 0.55rem; align-items: center; }
+.lock-task input { width: 1rem; min-height: 1rem; margin: 0; accent-color: var(--accent); }
+.schedule-dialog-fields label { min-width: 0; }
+.schedule-dialog .task-limits { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.schedule-dialog input:disabled { opacity: 0.6; }
+.schedule-event.is-fixed, .schedule-pool-task.is-fixed { cursor: pointer; border-left: 3px solid #e8bc83; }
+.is-fixed .schedule-event-name::before { content: "◆ "; color: #e8bc83; }
