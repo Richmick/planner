@@ -2,12 +2,14 @@
 
 project(planner
 	DESCRIPTION "Planner microservice web application"
-	VERSION 0.2.0
+	VERSION 0.2.1
 	LANGUAGES CXX
 )
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(set_language)
 include(GNUInstallDirs)
+
+find_package(Drogon CONFIG REQUIRED)
 
 # Parameters
 
@@ -21,8 +23,8 @@ set(PLANNER_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/service-executa
 set(PLANNER_CONFIG_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/config)
 
 if (NOT DEFINED CMAKE_CXX_STANDARD)
-	set(PLANNER_CXX_STANDARD 20)
-elseif (${CMAKE_CXX_STANDARD} LESS 20)
+	set(PLANNER_CXX_STANDARD 23)
+elseif ("${CMAKE_CXX_STANDARD}" LESS 20)
 	message(WARNING "Planner: C++20 required - use it over cmake global C++${CMAKE_CXX_STANDARD}")
 	set(PLANNER_CXX_STANDARD 20)
 else()
