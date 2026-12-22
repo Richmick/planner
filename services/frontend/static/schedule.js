@@ -163,6 +163,11 @@
 		let activeEvents = [];
 		let taskIndex = new Map();
 		let selected = null;
+		const selection = new Set();
+		const selectButton = document.getElementById("select-tasks");
+		const editSelection = document.getElementById("edit-selection");
+		let selecting = false;
+		let editing = [];
 		let periodRequest = 0;
 		let activeRequest = 0;
 		let firstRender = true;
@@ -319,6 +324,7 @@
 			if (poolCount) poolCount.textContent = freeTasks.length;
 			if (!freeTasks.length) pool.append(element("p", "schedule-pool-empty", "Перетащите сюда задачу, чтобы освободить время."));
 			for (const { task } of freeTasks) pool.append(makeCard(task, "schedule-pool-task"));
+			updateSelection();
 		}
 
 		async function loadPeriod() {
@@ -395,7 +401,10 @@
 		}
 
 		function openTask(task) {
+			editing = [task];
 			selected = task;
+			moveDate.closest(".schedule-dialog-fields").hidden = false;
+			fixed.indeterminate = false;
 			const interval = effectiveInterval(task);
 			const rules = settings.get(task.key);
 			dialog.querySelector("#schedule-move-title").textContent = task.name;
@@ -421,21 +430,106 @@
 			moveError.hidden = false;
 		}
 
-		function saveRules(task, start) {
-			const rules = { fixed: fixed.checked, after: after.value, before: before.value };
+		function validateRules(task, start, rules) {
 			const { min, max } = bounds(task, rules);
 			if (min > max) return fail("В этом промежутке не хватает времени для задачи.");
 			if (rules.fixed && !start) return fail("Сначала назначьте время кнопкой «Запланировать».");
 			if (start && !fits(task, start, rules)) return fail("Время задачи выходит за разрешённые границы.");
-			settings.set(task.key, rules);
+			return true;
+		}
+
+		const changedFields = new Set();
+		for (const input of [after, before, fixed]) {
+			input.addEventListener("input", () => changedFields.add(input));
+		}
+
+		function applySettings(start) {
+			const pending = new Map();
+			for (const task of editing) {
+				const rules = { ...settings.get(task.key) };
+				for (const [field, input] of [["fixed", fixed], ["after", after], ["before", before]]) {
+					if (editing.length === 1 || changedFields.has(input)) {
+						rules[field] = input === fixed ? input.checked : input.value;
+					}
+				}
+				if (!validateRules(task, start ?? effectiveInterval(task)?.start, rules)) {
+					if (editing.length > 1) moveError.textContent = task.name + ". " + moveError.textContent;
+					return false;
+				}
+				pending.set(task.key, rules);
+			}
+			for (const [key, rules] of pending) settings.set(key, rules);
 			return true;
 		}
 
 		settingsButton.addEventListener("click", () => {
-			if (!saveRules(selected, effectiveInterval(selected)?.start)) return;
+			if (!applySettings()) return;
 			dialog.close();
 			persist();
 			render();
+		});
+
+		function selectedTasks() {
+			return Array.from(selection, (key) => taskIndex.get(key)).filter(Boolean);
+		}
+
+		function updateSelection() {
+			for (const key of selection) {
+				if (!taskIndex.has(key)) selection.delete(key);
+			}
+			for (const card of document.querySelectorAll("[data-task-key]")) {
+				card.setAttribute("aria-pressed", String(selection.has(card.dataset.taskKey)));
+			}
+			const tasks = selectedTasks();
+			const last = tasks.at(-1);
+			selectButton.setAttribute("aria-pressed", String(selecting));
+			selectButton.textContent = selecting ? "Готово" : "Выбрать";
+			document.getElementById("selection-bar").hidden = !selecting && !last;
+			document.getElementById("selection-title").textContent = tasks.length > 1
+				? "Выбрано задач: " + tasks.length : last?.name ?? "Выберите задачи";
+			document.getElementById("selection-info").textContent = last
+				? (tasks.length > 1 ? last.name + " · " : "") + taskInfo(last)
+					+ (locked(last) ? "" : " · Зелёный — допустимое начало, красный — запрещённое")
+				: "Нажимайте на карточки в расписании или пуле. На клавиатуре можно удерживать Shift.";
+			editSelection.disabled = !last || tasks.some((task) => task.finished || task.event?.restrictions?.fixed);
+			highlight(last);
+		}
+
+		function chooseTask(task, event) {
+			if (!selecting && !event.shiftKey) return openTask(task);
+			if (selection.has(task.key)) selection.delete(task.key);
+			else selection.add(task.key);
+			updateSelection();
+		}
+
+		function clearSelection() {
+			selecting = false;
+			selection.clear();
+			updateSelection();
+		}
+
+		selectButton.addEventListener("click", () => {
+			if (selecting) return clearSelection();
+			selecting = true;
+			updateSelection();
+		});
+		document.getElementById("clear-selection").addEventListener("click", clearSelection);
+		editSelection.addEventListener("click", () => {
+			const tasks = selectedTasks();
+			if (!tasks.length) return;
+			openTask(tasks[0]);
+			if (tasks.length === 1) return;
+			editing = tasks;
+			changedFields.clear();
+			dialog.querySelector("#schedule-move-title").textContent = "Настройки задач · " + tasks.length;
+			dialog.querySelector("#task-info").textContent = "Изменятся только поля, которые вы отредактируете. Разные даты показаны пустыми.";
+			moveDate.closest(".schedule-dialog-fields").hidden = true;
+			moveDate.disabled = moveTime.disabled = true;
+			saveButton.hidden = poolButton.hidden = removeButton.hidden = true;
+			fixed.indeterminate = tasks.some((task) => Boolean(locked(task)) !== fixed.checked);
+			if (tasks.some((task) => (settings.get(task.key)?.after ?? "") !== after.value)) after.value = "";
+			if (tasks.some((task) => (settings.get(task.key)?.before ?? "") !== before.value)) before.value = "";
+			settingsButton.focus();
 		});
 
 		function moveTask(task, start) {
@@ -471,7 +565,7 @@
 		const drag = window.scheduleDrag({
 			grid, pool, taskFrom, locked, fits, localTime, timeLabel, moveTask, highlight,
 			finish() {
-				highlight(null);
+				updateSelection();
 				if (renderPending) render();
 			}
 		});
@@ -479,7 +573,7 @@
 		grid.addEventListener("click", (event) => {
 			const task = taskFrom(event.target);
 			if (task) {
-				openTask(task);
+				chooseTask(task, event);
 				return;
 			}
 			const label = event.target.closest(".schedule-day-label");
@@ -487,12 +581,12 @@
 		});
 		pool.addEventListener("click", (event) => {
 			const task = taskFrom(event.target);
-			if (task) openTask(task);
+			if (task) chooseTask(task, event);
 		});
 
 		dialog.querySelector("form").addEventListener("submit", (event) => {
 			event.preventDefault();
-			if (!selected || locked(selected)) return;
+			if (!selected || editing.length > 1 || locked(selected)) return;
 			const start = localTime(moveDate.value, moveTime.value);
 			if (!start) {
 				moveError.textContent = "Выберите время, которое существует в этот день.";
@@ -501,7 +595,7 @@
 			}
 			const days = visibleDays(anchor, weekly);
 			const task = selected;
-			if (!saveRules(task, start)) return;
+			if (!applySettings(start)) return;
 			dialog.close();
 			moveTask(task, start);
 			if (start < days[0] || start >= addDays(days.at(-1), 1)) setView(start);

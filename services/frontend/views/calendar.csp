@@ -5,7 +5,19 @@
 <section class="calendar-page">
 	<div class="calendar-heading">
 		<h1>Расписание</h1>
-		<a class="button button-subtle heading-link" href="#schedule-task-name">+ Задача</a>
+		<div class="task-actions">
+			<button id="select-tasks" type="button" aria-pressed="false">Выбрать</button>
+			<a class="button button-subtle heading-link" href="#schedule-task-name">+ Задача</a>
+		</div>
+	</div>
+
+	<div class="selection-bar" id="selection-bar" hidden>
+		<div class="selection-summary">
+			<strong id="selection-title"></strong>
+			<p class="task-info" id="selection-info"></p>
+		</div>
+		<button id="edit-selection" type="button">Настроить</button>
+		<button id="clear-selection" type="button" class="button-subtle">Снять выделение</button>
 	</div>
 
 	<div class="planner-workspace">
