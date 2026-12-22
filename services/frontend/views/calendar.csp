@@ -152,6 +152,8 @@
 	</div>
 </section>
 
+<script src="/schedule-tasks.js"></script>
+<script src="/schedule-editor.js"></script>
 <script src="/schedule-plan.js"></script>
 <script src="/schedule-range.js"></script>
 <script src="/schedule-drag.js"></script>
