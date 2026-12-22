@@ -6,13 +6,9 @@ project("planner-calendars"
 	LANGUAGES CXX
 )
 
-find_package(Drogon CONFIG REQUIRED)
-if (pg_FOUND)
-	find_package(PostgreSQL QUIET)
-endif()
-
 string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" is_top_level_project)
 if (is_top_level_project)
+	find_package(Drogon CONFIG REQUIRED)
 	list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
 	include(set_language)
 	add_subdirectory("../../common/" "${CMAKE_CURRENT_BINARY_DIR}/common")

@@ -6,7 +6,6 @@ project("planner-users"
 	LANGUAGES CXX
 )
 
-find_package(Drogon CONFIG REQUIRED)
 find_package(libsodium CONFIG QUIET)
 if (TARGET libsodium::libsodium)
 	set(sodium_target libsodium::libsodium)
@@ -17,6 +16,7 @@ else()
 endif()
 string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" is_top_level_project)
 if (is_top_level_project)
+	find_package(Drogon CONFIG REQUIRED)
 	add_subdirectory("../../common/")
 	list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
 	include(set_language)
