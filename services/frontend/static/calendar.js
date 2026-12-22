@@ -36,6 +36,7 @@
 			return `Сервер не ответил вовремя (${status}). Попробуйте ещё раз.`;
 		}
 		if (status === 401 || status === 419) return `Войдите в аккаунт и повторите запрос (${status}).`;
+		if (status === 429) return "Слишком много запросов (429). Попробуйте позже.";
 		if (status === 404) return "Календарь не найден (404).";
 		if (status === 403) return "У вас нет доступа к этому календарю (403).";
 		if (status === 421) return "Сервис временно недоступен (421).";
@@ -54,7 +55,7 @@
 	const request = async (url, { method = "GET", body } = {}) => {
 		const headers = { Accept: "application/json" };
 		if (body !== undefined) headers["Content-Type"] = "application/json";
-		const response = await fetch(url, {
+		const response = await plannerApi.request(url, {
 			method,
 			headers,
 			body: body === undefined ? undefined : JSON.stringify(body),

@@ -5,6 +5,8 @@
 	const feedback = document.getElementById("error-place");
 	const submit = form.querySelector(".auth-submit");
 	const toggle = form.querySelector(".auth-toggle");
+	const remember = form.elements.remember_me;
+	remember.checked = localStorage.getItem("remember_me") !== "false";
 	const password = form.elements.password;
 	const confirmation = form.elements["password-confirm"];
 	const submitLabel = submit.textContent;
@@ -64,12 +66,11 @@
 			signal: AbortSignal.timeout(10_000),
 			body
 		};
-		const response = await fetch(form.action, options);
-		if (response.status === 419) return fetch(form.action, options);
-		return response;
+		return plannerApi.request(form.action, options);
 	}
 
 	async function responseMessage(response) {
+		if (response.status === 429) return "Слишком много попыток. Попробуйте позже.";
 		if (response.status === 419) return "Сессия истекла. Обновите страницу и повторите попытку.";
 		if (response.status === 421 || response.status >= 500) return "Сервис временно недоступен. Попробуйте позже.";
 		const payload = await response.json().catch(() => null);
@@ -92,12 +93,15 @@
 		submit.textContent = registering ? "Создаём аккаунт…" : "Входим…";
 		let redirecting = false;
 		try {
-			const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+			const fields = Object.fromEntries(new FormData(form));
+			fields.remember_me = remember.checked;
+			const body = JSON.stringify(fields);
 			const response = await postAccount(body);
 			if (!response.ok) {
 				showFeedback(await responseMessage(response));
 				return;
 			}
+			localStorage.setItem("remember_me", String(fields.remember_me));
 			if (registering) {
 				showFeedback("Аккаунт создан. Открываем страницу входа…", true);
 				redirecting = true;
@@ -109,7 +113,7 @@
 				showFeedback("Не удалось подтвердить вход. Попробуйте ещё раз.");
 				return;
 			}
-			localStorage.setItem("user-id", account.id);
+			plannerApi.saveSession(account, fields.remember_me);
 			location.replace(backUrl);
 			redirecting = true;
 		} catch (error) {

@@ -32,6 +32,10 @@ function showError(e, code) {
 		login.href = "/login?" + new URLSearchParams({ backurl: returnTo });
 	}
 
+	window.addEventListener("session-ended", () => {
+		login.hidden = false;
+		logout.hidden = true;
+	});
 	const signedIn = Boolean(localStorage.getItem("user-id"));
 	login.hidden = signedIn;
 	logout.hidden = !signedIn;
@@ -42,11 +46,17 @@ function showError(e, code) {
 		button.disabled = true;
 		feedback.hidden = true;
 		try {
-			const response = await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+			const response = await plannerApi.request("/api/logout", { method: "POST", credentials: "same-origin" });
+			if (response.status === 429) {
+				feedback.textContent = "Слишком много запросов. Повторите выход позже.";
+				feedback.hidden = false;
+				button.disabled = false;
+				return;
+			}
 			if (!response.ok && response.status !== 401 && response.status !== 419) {
 				throw new Error("Не удалось выйти из аккаунта. Попробуйте ещё раз.");
 			}
-			localStorage.removeItem("user-id");
+			plannerApi.clearSession();
 			window.location.replace("/login");
 		} catch {
 			feedback.textContent = "Не удалось выйти из аккаунта. Попробуйте ещё раз.";
