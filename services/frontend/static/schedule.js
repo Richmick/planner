@@ -163,8 +163,6 @@
 		let activeEvents = [];
 		let taskIndex = new Map();
 		let selected = null;
-		let dragged = null;
-		let dropTarget = null;
 		let periodRequest = 0;
 		let activeRequest = 0;
 		let firstRender = true;
@@ -272,7 +270,7 @@
 		}
 
 		function render() {
-			if (dragged) {
+			if (drag.active()) {
 				renderPending = true;
 				return;
 			}
@@ -446,59 +444,37 @@
 			render();
 		}
 
-		function setDropTarget(target) {
-			if (target === dropTarget) return;
-			dropTarget?.classList.remove("is-drop-target");
-			dropTarget = target;
-			dropTarget?.classList.add("is-drop-target");
-		}
-
-		function dropTask(event, target) {
-			if (!dragged) return;
-			event.preventDefault();
-			const task = dragged;
-			dragged = null;
-			setDropTarget(null);
-			if (target === pool) {
-				moveTask(task, null);
-				return;
-			}
-			const rect = target.getBoundingClientRect();
-			const fraction = (event.clientY - rect.top) / rect.height;
-			const startMinute = Math.min(1425, Math.max(0, Math.round(fraction * 96) * 15));
-			const start = localTime(target.dataset.date, timeLabel(startMinute));
-			if (start && fits(task, start)) moveTask(task, start);
-			else setStatus("В этот день выбранное время недоступно.", true);
-		}
-
-		function enableDrop(node, findTarget) {
-			node.addEventListener("dragstart", (event) => {
-				dragged = taskFrom(event.target);
-				if (!dragged || locked(dragged)) {
-					dragged = null;
-					event.preventDefault();
-					return;
+		function highlight(task) {
+			for (const track of grid.querySelectorAll(".schedule-day-track")) {
+				track.querySelectorAll(".time-zone").forEach((zone) => zone.remove());
+				if (!task) continue;
+				const { min, max } = bounds(task);
+				const from = localTime(track.dataset.date, "00:00");
+				const to = addDays(from, 1);
+				const cut = (time) => {
+					if (time <= from) return 0;
+					if (time >= to) return 100;
+					return minutesFromMidnight(new Date(time)) / minutesPerDay * 100;
+				};
+				const first = locked(task) ? 100 : cut(min);
+				const last = Math.max(first, cut(max));
+				for (const [top, bottom, allowed] of [[0, first, false], [first, last, true], [last, 100, false]]) {
+					if (bottom <= top) continue;
+					const zone = element("div", "time-zone " + (allowed ? "allowed" : "forbidden"));
+					zone.style.top = top + "%";
+					zone.style.height = (bottom - top) + "%";
+					track.prepend(zone);
 				}
-				event.dataTransfer.effectAllowed = "move";
-				event.dataTransfer.setData("text/plain", dragged.key);
-			});
-			node.addEventListener("dragover", (event) => {
-				if (!dragged) return;
-				const target = findTarget(event.target);
-				setDropTarget(target);
-				if (!target) return;
-				event.preventDefault();
-				event.dataTransfer.dropEffect = "move";
-			});
-			node.addEventListener("dragleave", (event) => {
-				const related = event.relatedTarget;
-				if (dropTarget && (!(related instanceof Node) || !dropTarget.contains(related))) setDropTarget(null);
-			});
-			node.addEventListener("drop", (event) => {
-				const target = findTarget(event.target);
-				if (target) dropTask(event, target);
-			});
+			}
 		}
+
+		const drag = window.scheduleDrag({
+			grid, pool, taskFrom, locked, fits, localTime, timeLabel, moveTask, highlight,
+			finish() {
+				highlight(null);
+				if (renderPending) render();
+			}
+		});
 
 		grid.addEventListener("click", (event) => {
 			const task = taskFrom(event.target);
@@ -512,13 +488,6 @@
 		pool.addEventListener("click", (event) => {
 			const task = taskFrom(event.target);
 			if (task) openTask(task);
-		});
-		enableDrop(grid, (target) => target.closest(".schedule-day-track"));
-		enableDrop(pool, () => pool);
-		document.addEventListener("dragend", () => {
-			dragged = null;
-			setDropTarget(null);
-			if (renderPending) render();
 		});
 
 		dialog.querySelector("form").addEventListener("submit", (event) => {

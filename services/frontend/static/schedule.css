@@ -352,3 +352,21 @@
 .schedule-dialog input:disabled { opacity: 0.6; }
 .schedule-event.is-fixed, .schedule-pool-task.is-fixed { cursor: pointer; border-left: 3px solid #e8bc83; }
 .is-fixed .schedule-event-name::before { content: "◆ "; color: #e8bc83; }
+
+.time-zone, .drop-preview {
+	position: absolute;
+	inset-inline: 0;
+	pointer-events: none;
+}
+.time-zone.allowed { background: #54cd9320; box-shadow: inset 0 0 0 1px #58c899a6; }
+.time-zone.forbidden { background: #f3697520; box-shadow: inset 0 0 0 1px #ff737c99; }
+.schedule-day-track.is-blocked { cursor: not-allowed; }
+.drop-preview {
+	z-index: 2;
+	border-top: 2px solid var(--success);
+	color: var(--success);
+	background: #182920ee;
+	font-size: 0.78rem;
+	font-weight: 650;
+	padding-left: 0.3rem;
+}
