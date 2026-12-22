@@ -116,6 +116,7 @@ namespace api::calendars
 		ADD_METHOD_TO(calendars_ctrl::grant_calendar_access, "/api/calendars/calendars/{1}/access", drogon::Post);
 		ADD_METHOD_TO(calendars_ctrl::request_calendar_access, "/api/notifier/events", drogon::Post);
 		ADD_METHOD_TO(calendars_ctrl::get_events, "/api/calendars/events", drogon::Get, drogon::Options);
+		ADD_METHOD_TO(calendars_ctrl::delete_event, "/api/calendars/events/{1}", drogon::Delete);
 		ADD_METHOD_TO(calendars_ctrl::get_active_events, "/api/calendars/events/active", drogon::Get, drogon::Options);
 	}
 
