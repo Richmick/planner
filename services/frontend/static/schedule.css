@@ -395,3 +395,26 @@
 	.calendar-heading { flex-wrap: wrap; gap: 0.7rem; }
 	.selection-bar { padding: 0.65rem; }
 }
+
+.range-fields, .range-hint {
+	padding: 0.65rem 0.9rem;
+	border-bottom: 1px solid var(--border);
+	background: var(--surface-raised);
+	color: var(--muted);
+	font-size: 0.81rem;
+}
+.range-fields { display: flex; align-items: end; gap: 0.6rem; flex-wrap: wrap; }
+.range-fields label { display: grid; gap: 0.25rem; flex: 1 1 12rem; min-width: 0; }
+.schedule-grid { user-select: none; }
+.choose-range .schedule-day-label, .choose-range .schedule-day-track {
+	touch-action: none;
+	cursor: crosshair;
+}
+.choose-range .schedule-event { pointer-events: none; }
+.range-fill {
+	position: absolute;
+	inset-inline: 0;
+	pointer-events: none;
+	background: #a397ff26;
+	box-shadow: inset 0 0 0 1px var(--accent);
+}

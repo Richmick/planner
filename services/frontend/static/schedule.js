@@ -313,6 +313,7 @@
 				body.append(makeTrack(day, tasks, isToday));
 			}
 			grid.replaceChildren(heading, body);
+			range.paint();
 			if (firstRender) {
 				const hourSize = hours.firstElementChild.getBoundingClientRect().height;
 				scroll.scrollTop = 8 * hourSize;
@@ -562,6 +563,7 @@
 			}
 		}
 
+		const range = window.scheduleRange({ grid, localStamp, localTime, addDays, minutesFromMidnight, timeLabel });
 		const drag = window.scheduleDrag({
 			grid, pool, taskFrom, locked, fits, localTime, timeLabel, moveTask, highlight,
 			finish() {

@@ -33,11 +33,18 @@
 						<h2 id="schedule-period" aria-live="polite">Текущая неделя</h2>
 					</div>
 					<div class="schedule-switch" aria-label="Вид расписания">
+						<button id="range-mode" type="button" aria-pressed="false" title="Выберите дни в шапке или часы в сетке">Интервал</button>
 						<button id="schedule-week" type="button" aria-pressed="true">Неделя</button>
 						<button id="schedule-day" type="button" aria-pressed="false">День</button>
 					</div>
 				</div>
 
+				<p class="range-hint" hidden id="range-hint">Проведите по датам в шапке или по часам в сетке.</p>
+				<form class="range-fields" id="range-fields" hidden>
+					<label>От <input type="datetime-local" id="range-from" required></label>
+					<label>До <input type="datetime-local" id="range-to" required></label>
+					<button id="range-clear" type="button" class="button-subtle">Сбросить</button>
+				</form>
 				<p id="schedule-status" class="feedback schedule-status" role="status" hidden></p>
 				<div id="schedule-scroll" class="schedule-scroll" tabindex="0" role="region" aria-label="Часы и дни расписания">
 					<div id="schedule-grid" class="schedule-grid"></div>
@@ -143,6 +150,7 @@
 	</div>
 </section>
 
+<script src="/schedule-range.js"></script>
 <script src="/schedule-drag.js"></script>
 <script src="/schedule.js"></script>
 <script src="/calendar.js"></script>
