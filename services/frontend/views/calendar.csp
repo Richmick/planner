@@ -43,6 +43,7 @@
 				<form class="range-fields" id="range-fields" hidden>
 					<label>От <input type="datetime-local" id="range-from" required></label>
 					<label>До <input type="datetime-local" id="range-to" required></label>
+					<button type="submit" class="button-primary">Перераспределить</button>
 					<button id="range-clear" type="button" class="button-subtle">Сбросить</button>
 				</form>
 				<p id="schedule-status" class="feedback schedule-status" role="status" hidden></p>
@@ -79,7 +80,8 @@
 					<button class="button-primary icon-button" type="submit" aria-label="Добавить задачу">+</button>
 				</form>
 				<div id="schedule-pool-list" class="schedule-pool-list"></div>
-				<p class="pool-hint">Перетащите задачу на нужное время или нажмите на неё. Расстановка сохраняется в этом браузере.</p>
+				<button type="button" id="distribute-pool" class="button-subtle">Распределить все</button>
+				<p class="pool-hint">Задачи займут свободное время в выбранном интервале или на открытых датах. Расстановка сохраняется в этом браузере.</p>
 			</section>
 
 			<details id="calendar-tools" class="planner-disclosure">
@@ -150,6 +152,7 @@
 	</div>
 </section>
 
+<script src="/schedule-plan.js"></script>
 <script src="/schedule-range.js"></script>
 <script src="/schedule-drag.js"></script>
 <script src="/schedule.js"></script>

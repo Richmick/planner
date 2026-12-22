@@ -418,3 +418,5 @@
 	background: #a397ff26;
 	box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+#distribute-pool { width: 100%; margin-top: 0.65rem; font-size: 0.84rem; color: var(--accent-strong); }

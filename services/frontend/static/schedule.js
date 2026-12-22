@@ -564,6 +564,51 @@
 		}
 
 		const range = window.scheduleRange({ grid, localStamp, localTime, addDays, minutesFromMidnight, timeLabel });
+		function distribute(redistribute) {
+			const days = visibleDays(anchor, weekly);
+			let period = range.value();
+			if (range.visible() && !period) {
+				document.getElementById("range-fields").reportValidity();
+				return;
+			}
+			if (!period) {
+				const now = new Date();
+				const start = new Date(days[0]);
+				const end = addDays(days.at(-1), 1);
+				if (start < now && now < end) start.setTime(Math.ceil(now / (15 * minute)) * 15 * minute);
+				period = { start, end };
+			}
+			const plan = window.planTasks(taskIndex.values(), period,
+				{ effectiveInterval, bounds, duration, locked }, redistribute);
+			if (redistribute && plan.skipped.length) {
+				setStatus("Не удалось разместить все задачи. Исходное расписание сохранено.", true);
+				return;
+			}
+			if (!plan.placements.size && !plan.skipped.length) {
+				setStatus(redistribute ? "В интервале нет подвижных задач, целиком попадающих в него." : "В пуле нет свободных задач.");
+				return;
+			}
+			for (const [key, start] of plan.placements) placements.set(key, start);
+			let message = "Распределено задач: " + plan.placements.size + ".";
+			if (plan.skipped.length) message += " Не хватило подходящего времени: " + plan.skipped.length + ".";
+			setStatus(message);
+			persist();
+			render();
+			const first = [...plan.placements.values()].sort()[0];
+			if (first) {
+				const start = new Date(first);
+				if (start < days[0] || start >= addDays(days.at(-1), 1)) setView(start);
+				const hourSize = grid.querySelector(".schedule-hour").getBoundingClientRect().height;
+				scroll.scrollTop = Math.max(0, start.getHours() - 1) * hourSize;
+			}
+		}
+
+		document.getElementById("distribute-pool").addEventListener("click", () => distribute(false));
+		document.getElementById("range-fields").addEventListener("submit", (event) => {
+			event.preventDefault();
+			distribute(true);
+		});
+
 		const drag = window.scheduleDrag({
 			grid, pool, taskFrom, locked, fits, localTime, timeLabel, moveTask, highlight,
 			finish() {

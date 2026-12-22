@@ -106,8 +106,7 @@ window.scheduleRange = ({ grid, localStamp, localTime, addDays, minutesFromMidni
 		setMode(false);
 		paint();
 	});
-	controls.addEventListener("submit", (event) => event.preventDefault());
 	from.addEventListener("input", readFields);
 	to.addEventListener("input", readFields);
-	return { paint, value: () => range, active: () => enabled };
+	return { paint, value: () => range, visible: () => !controls.hidden };
 };
