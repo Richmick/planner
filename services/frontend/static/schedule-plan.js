@@ -13,7 +13,7 @@ window.planTasks = (tasks, range, { effectiveInterval, bounds, duration, locked 
 			occupied.push(interval);
 		}
 	}
-	candidates.sort((a, b) => a.max - b.max || b.length - a.length);
+	candidates.sort((a, b) => a.max - b.max || b.min - a.min || b.length - a.length);
 	occupied.sort((a, b) => a.start - b.start);
 	const placements = new Map();
 	const skipped = [];
