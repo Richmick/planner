@@ -79,7 +79,7 @@
 			}
 		}
 		if (!tasks.length) tasks.push({ key: `${prefix}:0`, name, interval: null, finished: event.finished });
-		return tasks;
+		return tasks.map((task) => ({ ...task, event }));
 	}
 
 	function placeInLanes(blocks) {
@@ -125,7 +125,7 @@
 		return dialog;
 	}
 
-	window.initSchedule = ({ getJson, describeError }) => {
+	window.initSchedule = ({ getJson, describeError, deleteEvent }) => {
 		const grid = document.getElementById("schedule-grid");
 		const scroll = document.getElementById("schedule-scroll");
 		const pool = document.getElementById("schedule-pool-list");
@@ -193,7 +193,7 @@
 			const card = element("button", className);
 			card.type = "button";
 			card.draggable = !task.finished;
-			card.disabled = Boolean(task.finished);
+			card.setAttribute("aria-label", [task.name, time, task.finished && "Завершено"].filter(Boolean).join(", "));
 			card.dataset.taskKey = task.key;
 			card.classList.toggle("is-local", Boolean(task.local));
 			card.classList.toggle("is-finished", Boolean(task.finished));
@@ -353,7 +353,10 @@
 			moveTime.value = interval ? timeLabel(minutesFromMidnight(interval.start)) : "09:00";
 			moveError.hidden = true;
 			poolButton.hidden = !interval;
-			removeButton.hidden = !task.local;
+			removeButton.hidden = !task.local && !task.event?.can_delete;
+			poolButton.hidden ||= task.finished;
+			dialog.querySelector("#schedule-move-save").hidden = Boolean(task.finished);
+			moveDate.disabled = moveTime.disabled = Boolean(task.finished);
 			dialog.showModal();
 		}
 
@@ -436,7 +439,7 @@
 
 		dialog.querySelector("form").addEventListener("submit", (event) => {
 			event.preventDefault();
-			if (!selected) return;
+			if (!selected || selected.finished) return;
 			const start = localTime(moveDate.value, moveTime.value);
 			if (!start) {
 				moveError.textContent = "Выберите время, которое существует в этот день.";
@@ -455,15 +458,41 @@
 			dialog.close();
 			if (task) moveTask(task, null);
 		});
-		removeButton.addEventListener("click", () => {
-			if (!selected?.local) return;
-			const index = localTasks.findIndex(({ id }) => `local:${id}` === selected.key);
-			if (index === -1) return;
-			localTasks.splice(index, 1);
-			placements.delete(selected.key);
-			dialog.close();
+		removeButton.addEventListener("click", async () => {
+			const task = selected;
+			if (!task || removeButton.disabled) return;
+			if (task.local) {
+				const index = localTasks.findIndex(({ id }) => "local:" + id === task.key);
+				if (index === -1) return;
+				localTasks.splice(index, 1);
+				placements.delete(task.key);
+			} else {
+				if (!task.event.can_delete || !confirm("Удалить событие со всеми его интервалами для всех участников календаря?")) return;
+				const id = task.event.event_id;
+				removeButton.disabled = true;
+				try {
+					await deleteEvent(id);
+				} catch (error) {
+					const message = error.status === 403 ? "У вас нет права удалять это событие."
+						: error.status === 404 ? "Событие больше недоступно." : describeError(error);
+					if (selected === task) {
+						moveError.textContent = message;
+						moveError.hidden = false;
+					} else setStatus(message, true);
+					return;
+				} finally {
+					removeButton.disabled = false;
+				}
+				activeEvents = activeEvents.filter((item) => item.event_id !== id);
+				datedEvents = datedEvents.filter((item) => item.event_id !== id);
+				for (const key of placements.keys()) {
+					if (key.startsWith("event:" + id + ":")) placements.delete(key);
+				}
+			}
+			if (selected === task) dialog.close();
 			persist();
 			render();
+			if (!task.local) refresh();
 		});
 		dialog.querySelector("#schedule-move-cancel").addEventListener("click", () => dialog.close());
 		dialog.addEventListener("close", () => { selected = null; });

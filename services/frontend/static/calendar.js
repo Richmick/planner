@@ -123,6 +123,7 @@
 		for (const event of events) {
 			const item = document.createElement("article");
 			item.className = "event-item";
+			item.dataset.eventId = event.event_id;
 			item.append(createText("h3", event.name));
 			const intervals = Array.isArray(event.scheduled) ? event.scheduled : [];
 			for (const interval of intervals) {
@@ -243,7 +244,14 @@
 
 	const showError = (error) => setFeedback(errorNode, describeError(error), true);
 	const showListError = (error) => setFeedback(listError, describeError(error), true);
-	const schedule = window.initSchedule({ getJson, describeError });
+	async function deleteEvent(id) {
+		await request("/api/calendars/events/" + encodeURIComponent(id), { method: "DELETE" });
+		for (const item of [...eventsNode.children]) {
+			if (item.dataset.eventId === String(id)) item.remove();
+		}
+	}
+
+	const schedule = window.initSchedule({ getJson, describeError, deleteEvent });
 
 	groupForm.addEventListener("submit", async (event) => {
 		event.preventDefault();
