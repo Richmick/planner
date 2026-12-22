@@ -1,0 +1,66 @@
+name: Tests
+run-name: Unit & integration tests for ${{ github.base_ref }}
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build services
+    runs-on: ubuntu-latest
+    container:
+      image: drogonframework/drogon:latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libsodium-dev clang pkg-config
+      - name: Build all targets
+        working-directory: ${{ github.workspace }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ && cmake --build build/ --parallel --target all
+        shell: bash
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: ${{ github.workspace }}/build
+          retention-days: 7
+          overwrite: true
+  unit_test:
+    name: build services
+    runs-on: ubuntu-latest
+    container:
+      image: drogonframework/drogon:latest
+    needs:
+    - build
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run unit tests
+        working-directory: ${{ github.workspace }}
+        run: echo unit
+        shell: bash
+  integration_sqlite_test:
+    if: github.ref == 'refs/heads/main'
+    name: Integration test for SQLite version
+    runs-on: ubuntu-latest
+    container:
+      image: drogonframework/drogon:latest
+    needs:
+    - unit_test
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: ${{ github.workspace }}/build
+      - name: Run integration tests
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo integration && \
+            ./build/service-executables/planner-users ./config/users.json & \
+            ./build/service-executables/planner-gateway ./config/gateway.json & \
+            kill $(jobs -p)
+        shell: bash
