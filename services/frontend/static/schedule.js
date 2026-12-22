@@ -304,7 +304,7 @@
 			}
 		}
 
-		const { chooseTask, updateSelection } = window.scheduleEditor({
+		const { chooseTask, updateSelection, resetEditor } = window.scheduleEditor({
 			element, dateKey, timeLabel, minutesFromMidnight, localTime,
 			getDate: () => anchor, lookup: (key) => taskIndex.get(key),
 			model, highlight,
@@ -398,6 +398,15 @@
 		document.getElementById("schedule-next").addEventListener("click", () => setView(addDays(anchor, weekly ? 7 : 1)));
 		document.getElementById("schedule-today").addEventListener("click", () => setView(new Date()));
 
+		function syncSession() {
+			if (!model.switchUser()) return;
+			activeEvents = [];
+			datedEvents = [];
+			resetEditor();
+			render();
+		}
+		window.addEventListener("session-ended", syncSession);
+		window.addEventListener("session-restored", syncSession);
 		refresh();
 		return { refresh };
 	};

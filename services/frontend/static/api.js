@@ -43,11 +43,14 @@
 			return response;
 		}
 		const account = await response.json();
-		if (!account?.id || String(account.id) !== localStorage.getItem("user-id")) {
+		if (token !== localStorage.getItem("refresh")) return null;
+		const user = localStorage.getItem("user-id");
+		if (!account?.id || (user && String(account.id) !== user)) {
 			clearSession();
 			return null;
 		}
 		saveSession(account, true);
+		window.dispatchEvent(new Event("session-restored"));
 		return response;
 	}
 
@@ -60,18 +63,18 @@
 			!endpoint.pathname.startsWith("/api/") || ["/api/login", "/api/logout", "/api/auth/logup"].includes(endpoint.pathname)) {
 			return response;
 		}
-		if (!user || user !== localStorage.getItem("user-id")) return response;
+		if (user && user !== localStorage.getItem("user-id")) return response;
 		if (session === generation) {
 			const token = localStorage.getItem("refresh");
 			if (!token) {
-				clearSession();
+				if (user) clearSession();
 				return response;
 			}
 			refreshing ??= renew(token).finally(() => { refreshing = null; });
 			const result = await refreshing;
 			if (!result?.ok) return result?.status === 429 || result?.status >= 500 ? result : response;
 		}
-		if (user !== localStorage.getItem("user-id")) return response;
+		if (!localStorage.getItem("user-id") || (user && user !== localStorage.getItem("user-id"))) return response;
 		return send(url, options);
 	}
 

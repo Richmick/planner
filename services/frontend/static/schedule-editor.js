@@ -241,5 +241,10 @@ window.scheduleEditor = ({
 	dialog.querySelector("#schedule-move-cancel").addEventListener("click", () => dialog.close());
 	dialog.addEventListener("close", () => { selected = null; });
 
-	return { chooseTask, updateSelection };
+	function resetEditor() {
+		dialog.close();
+		clearSelection();
+	}
+
+	return { chooseTask, updateSelection, resetEditor };
 };

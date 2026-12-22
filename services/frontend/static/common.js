@@ -32,6 +32,10 @@ function showError(e, code) {
 		login.href = "/login?" + new URLSearchParams({ backurl: returnTo });
 	}
 
+	window.addEventListener("session-restored", () => {
+		login.hidden = true;
+		logout.hidden = false;
+	});
 	window.addEventListener("session-ended", () => {
 		login.hidden = false;
 		logout.hidden = true;

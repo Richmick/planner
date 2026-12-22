@@ -37,8 +37,21 @@
 	}
 
 	window.scheduleTasks = (setStatus) => {
-		const storageKey = "planner.schedule." + (localStorage.getItem("user-id") || "guest");
+		const keyForUser = () => "planner.schedule." + (localStorage.getItem("user-id") || "guest");
+		let storageKey = keyForUser();
 		const { tasks: localTasks, settings, placements } = readState(storageKey);
+
+		function switchUser() {
+			if (storageKey === keyForUser()) return false;
+			storageKey = keyForUser();
+			const next = readState(storageKey);
+			localTasks.splice(0, localTasks.length, ...next.tasks);
+			for (const [current, saved] of [[settings, next.settings], [placements, next.placements]]) {
+				current.clear();
+				for (const [key, value] of saved) current.set(key, value);
+			}
+			return true;
+		}
 
 		function persist() {
 			try {
@@ -110,7 +123,7 @@
 		}
 
 		return {
-			settings, placements, localTasks, persist, removeTask, collectTasks,
+			settings, placements, localTasks, persist, switchUser, removeTask, collectTasks,
 			duration, locked, bounds, fits, effectiveInterval
 		};
 	};
