@@ -36,6 +36,17 @@ test("finish limits include the entire task and cannot be relaxed locally", () =
 	assert.ok(!model.fits(task, new Date("2030-01-02T10:01Z")));
 });
 
+test("the highlighted window ends at the deadline even when the latest start moves", () => {
+	const { model } = planner();
+	const task = { key: "meeting", event: { finish_before: "2030-01-02T12:00Z" } };
+	model.settings.set(task.key, { minutes: 60 });
+	const { finish, max } = model.bounds(task);
+	assert.equal(finish, Date.parse("2030-01-02T12:00Z"));
+	assert.equal(max, Date.parse("2030-01-02T11:00Z"));
+	assert.ok(model.fits(task, new Date(max)));
+	assert.ok(!model.fits(task, new Date(max + 60_000)));
+});
+
 test("redistribution respects pins and events crossing the selection boundary", () => {
 	const { model, plan } = planner();
 	model.settings.set("fixed", { fixed: true });
