@@ -12,7 +12,7 @@
 		"log":
 		{
 			"use_spdlog": false,
-			//"log_path": "./logs/", // commented = stdout
+			//"log_path": "../lib/planner/logs/", // commented = stdout
 			"logfile_base_name": "load-test",
 			"log_size_limit": 100000000,
 			"max_files": 10,
@@ -58,14 +58,11 @@
 				},
 				"log_files":
 				{
-					"users": "./logs/users",
-					"users_access": "./logs/users-access",
-					"gateway": "./logs/gateway",
-					"gateway_access": "./logs/gateway-access",
-					"sched": ["./logs/scheduler"],
-					"sched_access": ["./logs/scheduler-access"]
+					"users": "../lib/planner/logs/users",
+					"gateway": "../lib/planner/logs/gateway",
+					"sched": ["../lib/planner/logs/scheduler"]
 				},
-				"logins": "./test/data/logins.txt",
+				"logins": "../lib/planner/test/data/logins.txt",
 				"frame_delay": 1,
 				"users_per_thread": 10,
 				"start_max_thread_auth_queue": 1,
