@@ -19,15 +19,21 @@ namespace tests::load
 	class ddos_plugin: public drogon::Plugin< ddos_plugin >
 	{
 	public:
+		enum class waitmode
+		{
+			execute_once, execute_once_and_stop, manual,
+		};
+
 		drogon::IOThreadStorage< thread_data > threads;
 		dynamic_status status;
 		std::shared_mutex rw_mutex;
-		std::atomic< statistics::cell > id_generator;
+		std::atomic< statistics::cell > id_generator = 0;
 
 		std::filesystem::path gateway_logs, gateway_access_logs, users_logs, users_access_logs;
 		std::vector< std::string > sched_logs, sched_access_logs;
 		std::string refresh_cookie_key;
 		std::string gateway;
+		waitmode wait = waitmode::manual;
 
 		/// Initialize service data (called when drogon::app().run())
 		void initAndStart(const Json::Value& cfg) override;

@@ -7,29 +7,6 @@ void api::scheduler::ctrl::tasks::initPathRouting()
 	PATH_ADD("/api/scheduler/calculate", drogon::Post);
 }
 
-/**
-	Method: POST
-	Input:
-	```jsonl
-		{
-			"id":int64_t
-		},\n
-		...
-	```
-	Output:
-	```json
-	[
-		{
-			"id":id_t,
-			"parts":
-			[
-				{"start": time, "dur": minutes},
-				...
-			]
-		},
-		...
-	]```
-  */
 void api::scheduler::ctrl::tasks::asyncHandleHttpRequest(const api::request_t& req, api::response_callback&& callback)
 {
 	std::uint64_t task_id = ++task_id_;

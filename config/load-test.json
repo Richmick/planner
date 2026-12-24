@@ -71,6 +71,7 @@
 				"start_max_thread_auth_queue": 1,
 				"retry_429_timeout": 5, // default
 				"scheme": "sequence", // sequence, mixed
+				"wait_mode": "execute-once", // execute-once, execute-once-and-stop, manual
 				"refresh_cookie_key": "PLANNER-JWT-SIG"
 			}
 		}

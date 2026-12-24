@@ -20,6 +20,7 @@ namespace api::gateway
 	{
 		round_robin, ip_hash
 	};
+	class service;
 
 	/// Multi-thread connection anchor
 	struct backend
@@ -40,9 +41,11 @@ namespace api::gateway
 		};
 		static constexpr inline std::size_t max_limit = std::numeric_limits< std::size_t >::max();
 
-		backend() = default;
 		backend(const backend& rhs);
+		backend(service& a);
 
+		/// Service anchor
+		service& anchor;
 		/// Backend local id
 		std::size_t id = 0;
 		/// Backend protocol + hostname [+port]
@@ -169,12 +172,6 @@ void api::gateway::service::redirect(const api::request_t& req, bool as_is, T&& 
 	}
 	route_policy backend_p = backend_policy_;
 	req->setPassThrough(as_is);
-	if (backends_.size() == 1)
-	{
-		if (connections_->front().try_route(req, std::move(callback))) return;
-		callback.callback(responses::instance().k502_bad_gateway);
-		return;
-	}
 	switch (backend_p)
 	{
 	case route_policy::round_robin:
@@ -189,7 +186,11 @@ void api::gateway::service::redirect(const api::request_t& req, bool as_is, T&& 
 			std::size_t start = index;
 			while (index = index++ % backends_.size(), index != start)
 			{
-				if (connections_->operator[](index).try_route(req, std::move(callback))) return;
+				if (connections_->operator[](index).try_route(req, std::move(callback)))
+				{
+					LOG_TRACE << "send to backend " << index;
+					return;
+				}
 			}
 		}
 		break;
@@ -202,7 +203,11 @@ void api::gateway::service::redirect(const api::request_t& req, bool as_is, T&& 
 		if (peer.isIpV6()) index = api::fnv1a(std::as_bytes(ipv6_represent{peer.ip6NetEndian(), 4}));
 		else index = std::hash< std::uint32_t >{}(peer.ipNetEndian());
 
-		if (connections_->operator[](index % backends_.size()).try_route(req, std::move(callback))) return;
+		if (connections_->operator[](index % backends_.size()).try_route(req, std::move(callback)))
+		{
+			LOG_TRACE << "send to backend " << index % backends_.size();
+			return;
+		}
 		break;
 	}
 	case route_policy::lru:
@@ -232,6 +237,7 @@ void api::gateway::service::redirect(const api::request_t& req, bool as_is, T&& 
 				callback.back = &back;
 				connections_->operator[](best_id).get(req)
 						->sendRequest(req, std::move(callback), back.timeout.count());
+				LOG_TRACE << "send to backend " << best_id;
 				return;
 			}
 		}
@@ -240,6 +246,7 @@ void api::gateway::service::redirect(const api::request_t& req, bool as_is, T&& 
 	default:
 		std::unreachable();
 	}
+	LOG_TRACE << "reject";
 	callback.callback(responses::instance().k502_bad_gateway);
 }
 

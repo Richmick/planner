@@ -107,9 +107,10 @@ void tests::load::virtual_user::schedule(std::uint_least64_t id)
 		if (id != 0)
 		{
 			drogon::HttpRequestPtr req = drogon::HttpRequest::newHttpRequest();
-			req->setMethod(drogon::HttpMethod::Get);
+			req->setMethod(drogon::HttpMethod::Post);
 			req->setContentTypeCode(drogon::CT_APPLICATION_JSON);
-			req->setPath("/api/scheduler/status");
+			req->setPath("/api/scheduler/calculate");
+			req->setBody("[]");
 			client->sendRequest(req,
 						[this, id, now](ReqResult res, const resp_t& resp)
 						{sched_cb(id, now, res, resp);}, frame.timeout.count());
@@ -118,7 +119,7 @@ void tests::load::virtual_user::schedule(std::uint_least64_t id)
 		id = ++plugin.id_generator;
 		if (++frame.sended <= frame.max_queries)
 		{
-			float_seconds delay{plugin.status.wait_distr(plugin.threads->engine)};
+			float_seconds delay{frame.wait_distr(plugin.threads->engine)};
 			caret_time += duration_cast< clock::duration >(delay);
 			if (caret_time > now)
 			{
@@ -187,6 +188,7 @@ void tests::load::virtual_user::sched_cb(std::uint_least64_t id, clock::time_poi
 			drogon::ReqResult res, drogon::HttpResponsePtr resp)
 {
 	ddos_plugin& plugin = ddos_plugin::instance();
+	dynamic_status::dynamic_area_frame& frame = plugin.status[observable_area::sched];
 	std::shared_lock lock{plugin.rw_mutex};
 	if (plugin.status.state == dynamic_status::state_t::stopped) return;
 
@@ -203,8 +205,12 @@ void tests::load::virtual_user::sched_cb(std::uint_least64_t id, clock::time_poi
 		case drogon::k401Unauthorized:
 			switch_state(state_t::auth_request, lock);
 			break;
+		default:
+			break;
 		}
 	}
+	lock.unlock();
+	if (frame.recieved == frame.max_queries) plugin.stop();
 }
 void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_point start,
 			drogon::ReqResult res, drogon::HttpResponsePtr resp)
@@ -318,6 +324,8 @@ void tests::load::virtual_user::auth_cb(std::uint_least64_t id, clock::time_poin
 					LOG_ERROR << "server sent k429 (too many requests) with unrecognizable retry-after: " << after;
 				}
 			}
+			break;
+		default:
 			break;
 		}
 	}
