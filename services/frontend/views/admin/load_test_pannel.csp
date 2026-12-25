@@ -61,16 +61,17 @@
 	function fetch_test_host(rel_url, args, suc_cb, err_cb, timeout = 3000)
 	{
 		args.signal = AbortSignal.timeout(timeout);
-		return fetch(url_link_form.value + rel_url, args)
+		return plannerApi.request(url_link_form.value + rel_url, args)
 				.then((resp) => {
 					if (!resp.ok) {
 						err_cb();
+						if (resp.status === 429) return setError("Слишком много запросов. Попробуйте позже.");
 						resp.json()
 							.then(showError)
-							.catch((e) => setError("Нераспознанная ошибка от сервера (Код " + code + "): " + e + "\nСырая ошибка: " + resp.text()));
+							.catch((e) => setError("Нераспознанная ошибка от сервера (Код " + resp.status + "): " + e + "\nСырая ошибка: " + resp.text()));
 						return;
 					}
-					suc_cb();
+					suc_cb(resp);
 				})
 				.catch((e) => {
 					err_cb();
@@ -83,7 +84,7 @@
 	function refresh_logs_list()
 	{
 		refresh_but.disabled = true;
-		fetch_test_host('/api/load-test/logs', {method: "GET"}, (resp) => resp.json().then(() => {
+		fetch_test_host('/api/load-test/logs', {method: "GET"}, (resp) => resp.json().then((obj) => {
 					let list_root = document.getElementById('loglist_root');
 					for (let service in obj)
 					{

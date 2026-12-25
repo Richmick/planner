@@ -13,16 +13,28 @@ void api::gateway::service::proxy_callback::operator()(drogon::ReqResult result,
 	{
 		resp->setPassThrough(true);
 		callback(resp);
-		return;
 	}
-	callback(result == drogon::ReqResult::Timeout ? responses::instance().k504_timeout : responses::instance().k502_bad_gateway);
+	else
+	{
+		if (trantor::Logger::logLevel() <= trantor::Logger::kTrace)
+		{
+			LOG_DEBUG << "<-trace-> gate-cancel";
+		}
+		callback(result == drogon::ReqResult::Timeout
+					? responses::instance().k504_timeout
+					: responses::instance().k502_bad_gateway);
+	}
 }
 
 api::gateway::backend::healthcheck_policy::operator bool() const noexcept
 {
 	return enabled;
 }
+api::gateway::backend::backend(service& a):
+	anchor(a)
+{}
 api::gateway::backend::backend(const backend& rhs):
+	anchor(rhs.anchor),
 	host(rhs.host),
 	connection_factor(rhs.connection_factor),
 	pipelining_depth(rhs.pipelining_depth),
@@ -99,7 +111,7 @@ void api::gateway::service::init(const Json::Value& config)
 	if (!config.isObject())
 		throw std::runtime_error("service configuration must be an object");
 
-	backend settings;
+	backend settings{*this};
 	settings.pipelining_depth = config.get("pipelining", backend::max_limit).as< std::size_t >();
 	settings.connection_factor = config.get("connection_factor", 1).as< std::size_t >();
 	settings.timeout = float_seconds{config.get("timeout", 5).as< double >()};

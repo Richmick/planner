@@ -3,7 +3,7 @@
 using std::chrono::duration_cast;
 using std::chrono::milliseconds;
 
-void tests::load::dynamic_status::set_qps(double user_qps)
+void tests::load::dynamic_status::dynamic_area_frame::set_qps(double user_qps)
 {
 	certain_time = float_seconds{2 / user_qps};
 	wait_distr = decltype(wait_distr){0, certain_time.count()};
@@ -102,7 +102,6 @@ void tests::load::statistics::resp_t::push(cell id, clock::time_point start,
 			float_seconds fdelta{last_response - start};
 			std::ptrdiff_t qos = std::lower_bound(frame.qos_groups.begin(), frame.qos_groups.end(), fdelta)
 					- frame.qos_groups.begin();
-			qos += ((qos != 0) && (qos != frame.qos_groups.size()));
 			qos_groups[static_cast< std::size_t >(qos)]++;
 			return;
 		}

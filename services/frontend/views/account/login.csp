@@ -15,6 +15,7 @@
 	<link rel="stylesheet" href="/common.css">
 	<link rel="stylesheet" href="/account.css">
 	<title>Вход · Планер</title>
+	<script src="/api.js" defer></script>
 	<script src="/account.js" defer></script>
 </head>
 <body class="auth-page">
@@ -42,6 +43,7 @@
 						<input id="user-password" type="password" name="password" minlength="<%c++   $$ << api::pw_min_length;   %>" autocomplete="current-password" required>
 						<button class="auth-toggle" type="button" aria-controls="user-password" aria-pressed="false">Показать</button>
 					</div>
+					<label class="remember"><input type="checkbox" name="remember_me" checked> Запомнить меня</label>
 					<button class="auth-submit" type="submit">Войти</button>
 				</form>
 				<p id="error-place" class="auth-feedback" role="status" hidden></p>

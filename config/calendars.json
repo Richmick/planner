@@ -12,7 +12,7 @@
 			"name": "default",
 			"rdbms": "sqlite3",
 			//"rdbms": "postgresql",
-			"filename": "./db/calendars.sqlite",
+			"filename": "../lib/planner/db/calendars.sqlite",
 			//"host": "postgres",
 			//"port": 5432,
 			//"dbname": "calendars",
@@ -34,7 +34,7 @@
 		"log":
 		{
 			"use_spdlog": false,
-			//"log_path": "./", // commented = stdout
+			//"log_path": "../lib/planner/logs/", // commented = stdout
 			"logfile_base_name": "",
 			"log_size_limit": 100000000,
 			"max_files": 0,
@@ -60,42 +60,40 @@
 	"plugins":
 	[
 		{
-			"name": "api::calendars::ruz::scheduler",
+			"name": "api::calendars::ruz::poller",
 			"dependencies": [],
-			"config": {}
+			"config":
+			{
+				"host": "https://ruz.spbstu.ru",
+				"host_timezone": "Europe/Moscow",
+				"sync":
+				{
+					"static": [5, 18], // server local time
+					"pre_lesson": [0.5],
+					"on_startup": true,
+
+					"days_before": 1,
+					"days_after": 7
+				},
+				"min_request_interval_seconds": 1,
+				"request_timeout_seconds": 10,
+				"retry_interval_seconds": 30
+			}
 		},
 		{
 			"name": "api::calendars::outbox_relay",
 			"dependencies": [],
 			"config":
 			{
-				"retry_minutes": 5
+				"retry_minutes": 5,
+				"send_timeout": 10,
+				"notifier":
+				{
+					"host": "http://localhost:5704",
+					"endpoint": "/api/notify"
+				}
 			}
 		}
 	],
-	"custom_config":
-	{
-		"notifier":
-		{
-			"address": ""
-		},
-		"sources":
-		{
-			"ruz":
-			{
-				"base_url": "https://ruz.spbstu.ru",
-				"timezone": "Europe/Moscow",
-				"sync":
-				{
-					"static": [5, 18],
-					"pre_lesson": [0.5]
-				},
-				"min_request_interval_seconds": 1,
-				"request_timeout_seconds": 10,
-				"retry_interval_seconds": 30,
-				"sync_on_startup": true,
-				"sync_days": 7
-			}
-		}
-	}
+	"custom_config": {}
 }

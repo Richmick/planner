@@ -5,7 +5,19 @@
 <section class="calendar-page">
 	<div class="calendar-heading">
 		<h1>Расписание</h1>
-		<a class="button button-subtle heading-link" href="#schedule-task-name">+ Задача</a>
+		<div class="task-actions">
+			<button id="select-tasks" type="button" aria-pressed="false">Выбрать</button>
+			<a class="button button-subtle heading-link" href="#schedule-task-name">+ Задача</a>
+		</div>
+	</div>
+
+	<div class="selection-bar" id="selection-bar" hidden>
+		<div class="selection-summary">
+			<strong id="selection-title"></strong>
+			<p class="task-info" id="selection-info"></p>
+		</div>
+		<button id="edit-selection" type="button">Настроить</button>
+		<button id="clear-selection" type="button" class="button-subtle">Снять выделение</button>
 	</div>
 
 	<div class="planner-workspace">
@@ -21,11 +33,19 @@
 						<h2 id="schedule-period" aria-live="polite">Текущая неделя</h2>
 					</div>
 					<div class="schedule-switch" aria-label="Вид расписания">
+						<button id="range-mode" type="button" aria-pressed="false" title="Выберите дни в шапке или часы в сетке">Интервал</button>
 						<button id="schedule-week" type="button" aria-pressed="true">Неделя</button>
 						<button id="schedule-day" type="button" aria-pressed="false">День</button>
 					</div>
 				</div>
 
+				<p class="range-hint" hidden id="range-hint">Проведите по датам в шапке или по часам в сетке.</p>
+				<form class="range-fields" id="range-fields" hidden>
+					<label>От <input type="datetime-local" id="range-from" required></label>
+					<label>До <input type="datetime-local" id="range-to" required></label>
+					<button type="submit" class="button-primary">Перераспределить</button>
+					<button id="range-clear" type="button" class="button-subtle">Сбросить</button>
+				</form>
 				<p id="schedule-status" class="feedback schedule-status" role="status" hidden></p>
 				<div id="schedule-scroll" class="schedule-scroll" tabindex="0" role="region" aria-label="Часы и дни расписания">
 					<div id="schedule-grid" class="schedule-grid"></div>
@@ -60,7 +80,8 @@
 					<button class="button-primary icon-button" type="submit" aria-label="Добавить задачу">+</button>
 				</form>
 				<div id="schedule-pool-list" class="schedule-pool-list"></div>
-				<p class="pool-hint">Перетащите задачу на нужное время или нажмите на неё. Расстановка сохраняется в этом браузере.</p>
+				<button type="button" id="distribute-pool" class="button-subtle">Распределить все</button>
+				<p class="pool-hint">Задачи займут свободное время в выбранном интервале или на открытых датах. Расстановка сохраняется в этом браузере.</p>
 			</section>
 
 			<details id="calendar-tools" class="planner-disclosure">
@@ -131,5 +152,10 @@
 	</div>
 </section>
 
+<script src="/schedule-tasks.js"></script>
+<script src="/schedule-editor.js"></script>
+<script src="/schedule-plan.js"></script>
+<script src="/schedule-range.js"></script>
+<script src="/schedule-drag.js"></script>
 <script src="/schedule.js"></script>
 <script src="/calendar.js"></script>

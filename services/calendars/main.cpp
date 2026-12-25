@@ -9,7 +9,7 @@ int main(int argc, const char* const* argv)
 		return 1;
 	}
 
-	const std::string config_file = argc > 1 ? argv[1] : "./config/calendars.json";
+	const std::string config_file = argc > 1 ? argv[1] : "../lib/planner/config/calendars.json";
 	try
 	{
 		drogon::app().loadConfigFile(config_file);

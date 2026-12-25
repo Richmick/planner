@@ -75,7 +75,7 @@ void api::gateway::proxy_plugin::pre_route(const drogon::HttpRequestPtr& req,
 			drogon::AdviceChainCallback&& chained_response)
 {
 	const std::string& path = req->getPath();
-	if (!path.starts_with("/api"))
+	if (!path.starts_with("/api/"))
 	{
 		if (!frontend.exists())
 			immediate_response(resp.k421_frontend_down);

@@ -16,7 +16,7 @@ void tests::load::ddos_plugin::initAndStart(const Json::Value& cfg)
 	{
 		instance_ = this;
 		safe_init(cfg);
-		start();
+		if (wait != waitmode::manual) start();
 	}
 	catch (const std::exception& e)
 	{
@@ -43,10 +43,15 @@ void tests::load::ddos_plugin::start()
 	threads->engine.seed(seeds[nthreads]);
 
 	// Startup
-	double user_qps = 2 / status.certain_time.count();
-	LOG_INFO << std::format("Loader started: with QPS = {} ({} per thread, {} per user)",
-				user_qps * status.users_per_thread * nthreads,
-				user_qps * status.users_per_thread, user_qps);
+	double sched_qps = 2 / status[observable_area::sched].certain_time.count();
+	LOG_INFO << std::format(
+R"""(Loader started:
+	* nthreads = {}
+	* nusers = {} ({} per thread)
+	* sched QPS = {} ({} per thread, {} per user))""",
+				nthreads, status.users_per_thread * nthreads, status.users_per_thread,
+				sched_qps * status.users_per_thread * nthreads,
+				sched_qps * status.users_per_thread, sched_qps);
 	status.graph_start = clock::now();
 	status.state = dynamic_status::state_t::initializing;
 	status.commit_task = drogon::app().getLoop()->runEvery(static_cast< double >(status.frame_delay.count()),
@@ -117,10 +122,15 @@ void tests::load::ddos_plugin::escalate()
 void tests::load::ddos_plugin::stop()
 {
 	std::unique_lock lock{rw_mutex};
+	if (status.state == dynamic_status::state_t::stopped) return;
+
 	status.state = dynamic_status::state_t::stopped;
+	drogon::app().getIOLoop(drogon::app().getThreadNum())->invalidateTimer(status.commit_task);
+	status.commit_task = {};
 	std::string stats = serialize_statistics();
 	LOG_INFO << stats;
 	socket::instance().broadcast(stats);
+	if (wait == waitmode::execute_once) drogon::app().quit();
 }
 void tests::load::ddos_plugin::shutdown()
 {

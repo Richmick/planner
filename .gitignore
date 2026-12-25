@@ -15,6 +15,9 @@ build/
 .vscode/*
 *.code-workspace
 
+# Py
+*__pycache__/
+
 # SSL
 .ssl/
 *.pem
@@ -28,7 +31,3 @@ build/
 /config/calendars.local.json
 /config/calendars.sqlite.json
 
-# Calendar drafts
-/services/calendars/controllers/controller_utils.hpp
-/services/calendars/ruz/
-/services/frontend/static/calendar.css
