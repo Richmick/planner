@@ -53,7 +53,6 @@ jobs:
         working-directory: tests/frontend
         run: node --test
   integration_sqlite_test:
-    if: github.ref == 'refs/heads/main'
     name: Integration test for SQLite version
     runs-on: ubuntu-latest
     container:
@@ -67,11 +66,11 @@ jobs:
         with:
           name: binaries
           path: ${{ github.workspace }}/build
+      - name: Install runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3 libsodium-dev tzdata
       - name: Run integration tests
         working-directory: ${{ github.workspace }}
         run: |
-          echo integration && \
-            ./build/service-executables/planner-users ./config/users.json & \
-            ./build/service-executables/planner-gateway ./config/gateway.json & \
-            kill $(jobs -p)
+          chmod +x build/service-executables/planner-*
+          python3 -B tests/integration/test_planner.py build/service-executables
         shell: bash

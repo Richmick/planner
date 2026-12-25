@@ -44,12 +44,16 @@ add_subdirectory(services/calendars)
 add_subdirectory(services/scheduler)
 #add_subdirectory(services/notifier)
 
-if (PLANNER_BUILD_UNIT_TESTS)
+if (PLANNER_BUILD_UNIT_TESTS OR PLANNER_BUILD_INTEGRATION_TESTS)
 	enable_testing()
+endif()
+
+if (PLANNER_BUILD_UNIT_TESTS)
 	add_subdirectory(tests)
 endif()
 
 if (PLANNER_BUILD_INTEGRATION_TESTS)
+	add_subdirectory(tests/integration)
 	add_subdirectory("tests/load-test/loader")
 endif()
 
