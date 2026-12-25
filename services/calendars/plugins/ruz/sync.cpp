@@ -116,7 +116,7 @@ coro::task< std::vector< api::calendars::ruz::schedule_entry > >
 	req->setPath("/api/v1/ruz/scheduler/" + std::to_string(group_id));
 	req->setParameter("date", std::format("{:%F}", std::chrono::year_month_day{monday}));
 	std::shared_ptr payload = co_await fetch(req);
-	co_return parse_week(*payload, monday);
+	co_return parse_week(*payload, {monday, monday + std::chrono::days{7}});
 }
 
 coro::task< std::optional< std::int64_t > > api::calendars::ruz::poller::resolve_group(std::string name)

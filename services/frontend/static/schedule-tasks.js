@@ -65,7 +65,8 @@
 			}
 		}
 
-		function duration(task) {
+		function duration(task, rules = settings.get(task.key)) {
+			if (rules?.minutes && !task.finished && !task.event?.restrictions?.fixed) return rules.minutes * minute;
 			return task.interval ? task.interval.end - task.interval.start : 30 * minute;
 		}
 
@@ -76,9 +77,11 @@
 		function bounds(task, rules = settings.get(task.key)) {
 			const earliest = parseTime(task.event?.start_after);
 			const latest = parseTime(task.event?.finish_before);
+			const finish = Math.min(latest?.getTime() ?? Infinity, parseTime(rules?.before)?.getTime() ?? Infinity);
 			return {
 				min: Math.max(earliest?.getTime() ?? -Infinity, parseTime(rules?.after)?.getTime() ?? -Infinity),
-				max: Math.min(latest?.getTime() ?? Infinity, parseTime(rules?.before)?.getTime() ?? Infinity) - duration(task)
+				finish,
+				max: finish - duration(task, rules)
 			};
 		}
 
@@ -91,7 +94,7 @@
 			if (task.finished || task.event?.restrictions?.fixed) return task.interval;
 			const placement = placements.get(task.key);
 			if (placement === null) return null;
-			const start = parseTime(placement);
+			const start = parseTime(placement) ?? task.interval?.start;
 			if (!start || !fits(task, start)) return task.interval;
 			return { start, end: new Date(start.getTime() + duration(task)) };
 		}

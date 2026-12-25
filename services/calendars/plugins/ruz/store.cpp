@@ -7,7 +7,6 @@ namespace api::calendars::ruz
 {
 	coro::task<> upsert(drogon::orm::Transaction& transaction, calendar target,
 				const schedule_entry& entry, bool postgresql);
-	std::string legacy_external_id(const Json::Value& source);
 	std::string read_legacy_key(const std::string& text);
 	coro::task<> reconcile_ids(drogon::orm::Transaction& transaction, calendar target,
 				std::chrono::local_days monday, const std::set< std::string >& incoming, bool postgresql);
@@ -37,12 +36,6 @@ coro::task<> api::calendars::ruz::upsert(drogon::orm::Transaction& transaction, 
 				Json::writeString(writer, entry.source), interval["end"].asString());
 }
 
-std::string api::calendars::ruz::legacy_external_id(const Json::Value& source)
-{
-	if (!source.isObject() || !source["lesson"].isObject() || !source["date"].isString())
-		return {};
-	return identity(source["date"].asString(), source["lesson"]);
-}
 std::string api::calendars::ruz::read_legacy_key(const std::string& text)
 {
 	Json::CharReaderBuilder reader;

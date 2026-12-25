@@ -16,6 +16,9 @@ window.scheduleEditor = ({
 					<label>Время <input id="schedule-move-time" type="time" required></label>
 				</div>
 				<p id="task-info" class="task-info"></p>
+				<label class="task-info">Длительность, мин
+					<input id="task-duration" type="number" min="1" step="1" required>
+				</label>
 				<label class="lock-task"><input type="checkbox" id="task-fixed"> Закрепить время</label>
 				<div class="schedule-dialog-fields task-limits">
 					<label>Начать не раньше <input id="task-after" type="datetime-local"></label>
@@ -38,6 +41,7 @@ window.scheduleEditor = ({
 	const moveDate = dialog.querySelector("#schedule-move-date");
 	const moveTime = dialog.querySelector("#schedule-move-time");
 	const fixed = dialog.querySelector("#task-fixed");
+	const minutes = dialog.querySelector("#task-duration");
 	const after = dialog.querySelector("#task-after");
 	const before = dialog.querySelector("#task-before");
 	const settingsButton = dialog.querySelector("#task-settings");
@@ -57,14 +61,18 @@ window.scheduleEditor = ({
 		if (task.event) info.push("Календарь №" + task.event.calendar_id);
 		if (task.finished) info.push("Завершено");
 		if (locked(task)) info.push("Время закреплено");
-		const { min, max } = bounds(task);
+		const { min, finish } = bounds(task);
 		if (Number.isFinite(min)) info.push("Начало от " + new Date(min).toLocaleString("ru-RU"));
-		if (Number.isFinite(max)) info.push("Конец до " + new Date(max + duration(task)).toLocaleString("ru-RU"));
+		if (Number.isFinite(finish)) info.push("Конец до " + new Date(finish).toLocaleString("ru-RU"));
 		return info.join(" · ");
 	}
 
 	function openTask(task) {
 		editing = [task];
+		changedFields.clear();
+		minutes.value = Math.max(1, Math.round(duration(task) / 60_000));
+		minutes.placeholder = "";
+		minutes.required = true;
 		selected = task;
 		moveDate.closest(".schedule-dialog-fields").hidden = false;
 		fixed.indeterminate = false;
@@ -78,7 +86,7 @@ window.scheduleEditor = ({
 		fixed.disabled = Boolean(task.finished || task.event?.restrictions?.fixed);
 		after.value = rules?.after ?? "";
 		before.value = rules?.before ?? "";
-		after.disabled = before.disabled = fixed.disabled;
+		minutes.disabled = after.disabled = before.disabled = fixed.disabled;
 		moveError.hidden = true;
 		removeButton.hidden = !task.local && !task.event?.can_delete;
 		settingsButton.hidden = fixed.disabled;
@@ -102,14 +110,19 @@ window.scheduleEditor = ({
 	}
 
 	const changedFields = new Set();
-	for (const input of [after, before, fixed]) {
+	for (const input of [after, before, fixed, minutes]) {
 		input.addEventListener("input", () => changedFields.add(input));
 	}
 
 	function applySettings(start) {
+		if (!minutes.reportValidity()) return false;
+		if (minutes.value && !Number.isSafeInteger(minutes.valueAsNumber * 60_000)) {
+			return fail("Укажите допустимую длительность в минутах.");
+		}
 		const pending = new Map();
 		for (const task of editing) {
 			const rules = { ...settings.get(task.key) };
+			if (changedFields.has(minutes) && minutes.value) rules.minutes = minutes.valueAsNumber;
 			for (const [field, input] of [["fixed", fixed], ["after", after], ["before", before]]) {
 				if (editing.length === 1 || changedFields.has(input)) {
 					rules[field] = input === fixed ? input.checked : input.value;
@@ -151,7 +164,7 @@ window.scheduleEditor = ({
 			? "Выбрано задач: " + tasks.length : last?.name ?? "Выберите задачи";
 		document.getElementById("selection-info").textContent = last
 			? (tasks.length > 1 ? last.name + " · " : "") + taskInfo(last)
-				+ (locked(last) ? "" : " · Зелёный — допустимое начало, красный — запрещённое")
+				+ (locked(last) ? "" : " · Задача должна целиком поместиться в зелёную зону")
 			: "Нажимайте на карточки в расписании или пуле. На клавиатуре можно удерживать Shift.";
 		editSelection.disabled = !last || tasks.some((task) => task.finished || task.event?.restrictions?.fixed);
 		highlight(last);
@@ -182,6 +195,11 @@ window.scheduleEditor = ({
 		openTask(tasks[0]);
 		if (tasks.length === 1) return;
 		editing = tasks;
+		minutes.required = false;
+		if (tasks.some((task) => duration(task) !== duration(tasks[0]))) {
+			minutes.value = "";
+			minutes.placeholder = "Разная";
+		}
 		changedFields.clear();
 		dialog.querySelector("#schedule-move-title").textContent = "Настройки задач · " + tasks.length;
 		dialog.querySelector("#task-info").textContent = "Изменятся только поля, которые вы отредактируете. Разные даты показаны пустыми.";

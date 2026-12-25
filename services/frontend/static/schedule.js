@@ -284,7 +284,7 @@
 			for (const track of grid.querySelectorAll(".schedule-day-track")) {
 				track.querySelectorAll(".time-zone").forEach((zone) => zone.remove());
 				if (!task) continue;
-				const { min, max } = bounds(task);
+				const { min, finish } = bounds(task);
 				const from = localTime(track.dataset.date, "00:00");
 				const to = addDays(from, 1);
 				const cut = (time) => {
@@ -293,7 +293,7 @@
 					return minutesFromMidnight(new Date(time)) / minutesPerDay * 100;
 				};
 				const first = locked(task) ? 100 : cut(min);
-				const last = Math.max(first, cut(max));
+				const last = Math.max(first, cut(finish));
 				for (const [top, bottom, allowed] of [[0, first, false], [first, last, true], [last, 100, false]]) {
 					if (bottom <= top) continue;
 					const zone = element("div", "time-zone " + (allowed ? "allowed" : "forbidden"));

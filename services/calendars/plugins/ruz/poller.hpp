@@ -80,8 +80,10 @@ namespace api::calendars::ruz
 		coro::task< std::shared_ptr< Json::Value > > fetch(api::request_t req, std::size_t attempts = 2);
 		coro::task< std::vector< schedule_entry > > fetch_week(std::int64_t group_id, std::chrono::local_days monday);
 
-		std::vector< schedule_entry > parse_week(const Json::Value& obj, std::chrono::local_days monday);
+		std::vector< schedule_entry > parse_week(const Json::Value& payload, date_range range);
 
 		coro::task< bool > persist(calendar target, date_range range, const std::vector< schedule_entry >& entries);
 	};
+	std::vector< schedule_entry > parse_week(const Json::Value& payload,
+				const std::chrono::time_zone& zone, date_range range);
 }

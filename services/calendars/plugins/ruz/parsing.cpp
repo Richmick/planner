@@ -78,13 +78,13 @@ namespace api::calendars::ruz
 	}
 
 	void append_lessons(std::map< std::string, std::vector< schedule_entry > >& entries,
-				const Json::Value& day, const std::chrono::time_zone& zone, std::chrono::local_days monday)
+				const Json::Value& day, const std::chrono::time_zone& zone, date_range range)
 	{
 		if (!day.isObject() || !day["lessons"].isArray())
 			throw std::runtime_error("invalid day in RUZ schedule");
 		const auto date = field(day, "date");
 		const auto local_day = parse_time< std::chrono::local_days >(date, "%F");
-		if ((local_day < monday) || (local_day >= monday + std::chrono::days{7}))
+		if ((local_day < range.from) || (local_day >= range.to))
 		{
 			return;
 		}
@@ -123,14 +123,20 @@ std::string api::calendars::ruz::identity(const std::string& date, const Json::V
 	return key_for(key);
 }
 std::vector< api::calendars::ruz::schedule_entry >
-		api::calendars::ruz::poller::parse_week(const Json::Value& payload, std::chrono::local_days monday)
+		api::calendars::ruz::poller::parse_week(const Json::Value& payload, date_range range)
+{
+	return ruz::parse_week(payload, *ruz_server_timezone_, range);
+}
+std::vector< api::calendars::ruz::schedule_entry >
+		api::calendars::ruz::parse_week(const Json::Value& payload,
+			const std::chrono::time_zone& zone, date_range range)
 {
 	if (!payload.isObject() || !payload["days"].isArray())
 		throw std::runtime_error("RUZ schedule does not contain days");
 	std::map< std::string, std::vector< schedule_entry > > entries;
 	for (const Json::Value& day: payload["days"])
 	{
-		append_lessons(entries, day, *ruz_server_timezone_, monday);
+		append_lessons(entries, day, zone, range);
 	}
 
 	std::vector< schedule_entry > result;
@@ -148,4 +154,10 @@ std::vector< api::calendars::ruz::schedule_entry >
 		}
 	}
 	return result;
+}
+std::string api::calendars::ruz::legacy_external_id(const Json::Value& source)
+{
+	if (!source.isObject() || !source["lesson"].isObject() || !source["date"].isString())
+		return {};
+	return identity(source["date"].asString(), source["lesson"]);
 }
