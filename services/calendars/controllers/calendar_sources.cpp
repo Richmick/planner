@@ -1,9 +1,6 @@
 #include "calendars_ctrl.hpp"
 
-#include "database_utils.hpp"
-#include "scheduler/ruz_scheduler.hpp"
-
-#include <stdexcept>
+#include <plugins/ruz/poller.hpp>
 
 namespace api::calendars
 {
@@ -43,10 +40,10 @@ namespace api::calendars
 
 		try
 		{
-			const auto rows = co_await drogon::app().getDbClient()->execSqlCoro(db::query(
-					"INSERT INTO calendar_types (id, description) VALUES (?, ?)"
+			const auto rows = co_await drogon::app().getDbClient()->execSqlCoro(
+					"INSERT INTO calendar_types (id, description) VALUES ($1, $2)"
 					" ON CONFLICT (id) DO UPDATE SET description = excluded.description"
-					" RETURNING id, description"), type.asString(), description.asString());
+					" RETURNING id, description", type.asString(), description.asString());
 			Json::Value source;
 			source["type_id"] = rows.front()["id"].as< std::string >();
 			source["description"] = rows.front()["description"].as< std::string >();
@@ -60,22 +57,8 @@ namespace api::calendars
 
 	drogon::Task< std::int64_t > calendars_ctrl::find_ruz_group(const std::string& name)
 	{
-		const Json::Value result = co_await ruz::search_groups(name);
-		if (!result.isObject() || !result["groups"].isArray())
-			throw std::runtime_error("RUZ search response is missing the groups array");
-		for (const auto& group: result["groups"])
-		{
-			if (!group.isObject() || !group["name"].isString() || group["name"].asString() != name)
-				continue;
-			const Json::Value& id = group["id"];
-			if (id.isInt64() && id.asInt64() > 0) co_return id.asInt64();
-			if (id.isString())
-			{
-				const std::int64_t group_id = parse_id(id.asString());
-				if (group_id != -1) co_return group_id;
-			}
-			throw std::runtime_error("RUZ returned a group without a valid ID");
-		}
-		co_return -1;
+		std::optional result = co_await ruz::poller::instance().resolve_group(name);
+		if (!result) co_return -1;
+		co_return *result;
 	}
 }

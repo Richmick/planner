@@ -40,17 +40,26 @@ if (pg_FOUND AND TARGET PostgreSQL::PostgreSQL)
 endif()
 target_sources("${PROJECT_NAME}" PRIVATE
 	"main.cpp"
+
 	"controllers/calendars_ctrl.cpp"
 	"controllers/calendar_sources.cpp"
 	"controllers/calendar_events.cpp"
 	"controllers/calendar_access.cpp"
 	"controllers/calendar_notifications.cpp"
 	"controllers/controller_utils.cpp"
-	"scheduler/ruz_scheduler.cpp"
-	"scheduler/ruz_client.cpp"
-	"scheduler/ruz_schedule.cpp"
-	"scheduler/ruz_storage.cpp"
-	"outbox/outbox_relay.cpp"
+
+	"plugins/ruz/model.cpp"
+	"plugins/ruz/model.hpp"
+	"plugins/ruz/poller.cpp"
+	"plugins/ruz/schedule.cpp"
+	"plugins/ruz/sync.cpp"
+	"plugins/ruz/parsing.cpp"
+	"plugins/ruz/store.cpp"
+	"plugins/ruz/client.cpp"
+	"plugins/ruz/poller.hpp"
+
+	"plugins/outbox/notifications.cpp"
+	"plugins/outbox/notifications.hpp"
 )
 
 add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD

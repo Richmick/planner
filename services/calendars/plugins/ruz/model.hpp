@@ -1,13 +1,13 @@
 #pragma once
 
-#include <chrono>
-#include <string>
-#include <vector>
+#include <cstdint>
 
-#include <json/json.h>
+#include <drogon/drogon.h>
+#include <coro.hpp>
 
 namespace api::calendars::ruz
 {
+	/// Ruz from-to requested range
 	struct date_range
 	{
 		std::chrono::local_days from;
@@ -23,10 +23,20 @@ namespace api::calendars::ruz
 		std::chrono::utc_seconds end;
 		Json::Value source;
 	};
+	/// Calendar db_id <-> ruz_group_id mapping
+	struct calendar
+	{
+		std::int64_t id;
+		std::int64_t group_id;
+		friend std::strong_ordering operator<=>(const calendar&, const calendar&) = default;
+	};
+	
+	std::chrono::local_days floor_date(std::chrono::sys_seconds time, const std::chrono::time_zone& zone);
+	bool is_temporary_failure(drogon::ReqResult code);
 
 	std::string format_date(std::chrono::local_days date);
 	std::string format_utc(std::chrono::utc_seconds time);
-	std::vector< schedule_entry > read_schedule(const Json::Value& payload,
-			const std::chrono::time_zone& zone, date_range range);
 	std::string legacy_external_id(const Json::Value& source);
+
+	std::string identity(const std::string& date, const Json::Value& lesson);
 }

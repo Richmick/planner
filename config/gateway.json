@@ -64,7 +64,7 @@
 				"log_format": "",
 				"log_file": "gateway-access.log",
 				"log_size_limit": 0,
-				"use_local_time": true,
+				"use_local_time": false,
 				"log_index": 0
 			}
 		},
