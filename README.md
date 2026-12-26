@@ -100,11 +100,11 @@ For multi-configuration generators, use the same configuration for the build and
 ctest -C Release -L integration --output-on-failure
 ```
 
-The tests start Gateway, Users, Frontend, Calendars and Scheduler on local ports.
-Each run uses temporary databases and a local HTTP stub for Notifier.
+The tests start all six services on local ports with temporary databases.
+A local proxy simulates failed deliveries and lost acknowledgements from [Notifier](services/notifier/README.md).
 
 Configure CMake with `-DPLANNER_TEST_POSTGRESQL=ON` to also run the suite against
-PostgreSQL for Calendars. This requires Drogon with both database drivers and
+PostgreSQL for Calendars and Notifier. This requires Drogon with both database drivers and
 PostgreSQL 18+ tools (`initdb`, `pg_ctl`, `psql`) on `PATH`. Run as a non-root
 user so `initdb` can create the temporary cluster.
 

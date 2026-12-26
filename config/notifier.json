@@ -1,0 +1,39 @@
+{
+	"listeners":
+	[
+		{
+			"address": "127.0.0.1",
+			"port": 5704
+		}
+	],
+	"db_clients":
+	[
+		{
+			"name": "default",
+			"rdbms": "sqlite3",
+			"filename": "../lib/planner/db/notifier.sqlite",
+			"number_of_connections": 1,
+			"timeout": 5.0
+		}
+	],
+	"app":
+	{
+		"number_of_threads": 2,
+		"client_max_body_size": "1M",
+		"log":
+		{
+			"log_level": "INFO"
+		}
+	},
+	"plugins":
+	[
+		{
+			"name": "api::plugins::health_check",
+			"dependencies": [],
+			"config":
+			{
+				"url": "/api/notifier/status"
+			}
+		}
+	]
+}

@@ -45,16 +45,23 @@ class Client:
 			conn.close()
 
 
-class Notifier(BaseHTTPRequestHandler):
+class NotifierProxy(BaseHTTPRequestHandler):
 	def do_POST(self):
-		body = self.rfile.read(int(self.headers["Content-Length"]))
-		if self.path == "/outbox":
-			self.server.deliveries.put(json.loads(body))
+		body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+		headers = {"recipient-id": self.headers["recipient-id"]}
+		if self.path == "/api/notify":
+			key = self.headers["idempotency-key"]
+			headers["idempotency-key"] = key
+			# Lose the acknowledgement after storage to exercise duplicate delivery.
+			self.server.client.request("POST", self.path, 202, body, headers)
+			self.server.deliveries.put({"id": key, "payload": body})
 			status = self.server.delivery_status
-			self.server.delivery_status = 201
+			self.server.delivery_status = 202
 		else:
-			self.server.requests.append((self.path, json.loads(body)))
+			self.server.requests.append((self.path, body))
 			status = self.server.status
+			if status == 202:
+				self.server.client.request("POST", self.path, 202, body, headers)
 		self.send_response(status)
 		self.send_header("Content-Length", "0")
 		self.end_headers()
@@ -111,11 +118,11 @@ def planner(binaries, database):
 		work = Path(stack.enter_context(TemporaryDirectory(prefix="planner-")))
 		create_users_db(work)
 		db, execute = stack.enter_context(database(work))
-		notifier = stack.enter_context(ThreadingHTTPServer((HOST, 0), Notifier))
-		notifier.status = 201
+		notifier = stack.enter_context(ThreadingHTTPServer((HOST, 0), NotifierProxy))
+		notifier.status = 202
 		notifier.requests = []
 		notifier.deliveries = queue.Queue()
-		notifier.delivery_status = 201
+		notifier.delivery_status = 202
 		threading.Thread(target=notifier.serve_forever, daemon=True).start()
 		stack.callback(notifier.shutdown)
 
@@ -141,13 +148,26 @@ def planner(binaries, database):
 		start("frontend", frontend, "/calendar")
 		start("scheduler", config("scheduler"), "/api/scheduler/status")
 
+		inbox = config("notifier")
+		if db["rdbms"] == "postgresql":
+			execute("CREATE DATABASE notifier;")
+			inbox["db_clients"] = [dict(db, dbname="notifier", name="default", number_of_connections=1)]
+		else:
+			inbox["db_clients"][0]["filename"] = "notifier.sqlite"
+		start("notifier", inbox, "/api/notifier/status")
+		notifier.client = Client(inbox["listeners"][0]["port"])
+
 		calendars = config("calendars")
 		calendars["db_clients"] = [dict(db, name="default", number_of_connections=1)]
-		custom = calendars["custom_config"]
-		custom["notifier"]["address"] = f"http://{HOST}:{notifier.server_port}"
-		custom["sources"]["ruz"].update(sync_on_startup=False, base_url=custom["notifier"]["address"])
-		relay = next(p for p in calendars["plugins"] if p["name"] == "api::calendars::outbox_relay")
-		relay["config"].update(url=custom["notifier"]["address"] + "/outbox", retry_minutes=0.005)
+		proxy_url = f"http://{HOST}:{notifier.server_port}"
+		calendars["custom_config"]["notifier"]["address"] = proxy_url
+		plugins = {p["name"]: p["config"] for p in calendars["plugins"]}
+		poller = plugins["api::calendars::ruz::poller"]
+		poller["host"] = proxy_url
+		poller["sync"]["on_startup"] = False
+		relay = plugins["api::calendars::outbox_relay"]
+		relay["notifier"]["host"] = proxy_url
+		relay["retry_minutes"] = 0.005
 		start("calendars", calendars, "/api/calendars/sources")
 
 		gateway = config("gateway")

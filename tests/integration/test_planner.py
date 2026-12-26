@@ -48,6 +48,9 @@ class PlannerTests(unittest.TestCase):
 	def subscriptions(self, client):
 		return [row["calendar_id"] for row in client.request("GET", CALENDARS)]
 
+	def inbox(self, client, cid):
+		return [row for row in client.request("GET", NOTIFIER) if row["calendar_id"] == cid]
+
 	def events(self, client, cid, suffix="/active"):
 		return {row["name"]: row for row in client.request("GET", EVENTS + suffix)
 			if row["calendar_id"] == cid}
@@ -130,7 +133,11 @@ class PlannerTests(unittest.TestCase):
 		self.owner.request("POST", NOTIFIER, 403, payload)
 		self.guest.request("POST", NOTIFIER, 400, dict(payload, access="owner"))
 		self.assertEqual(self.notifier.requests, [])
-		self.guest.request("POST", NOTIFIER, 202, dict(payload, extra=True))
+		self.guest.request("POST", NOTIFIER, 202, dict(payload, extra=True),
+			headers={"recipient-id": str(self.guest.user_id)})
+		self.assertEqual(self.inbox(self.guest, cid), [])
+		notification, = self.inbox(self.owner, cid)
+		self.assertEqual({key: notification[key] for key in payload}, payload)
 		self.guest.request("GET", f"{CALENDARS}/{cid}", 403)
 		self.grant(self.owner, cid, self.guest, "r")
 		self.guest.request("POST", NOTIFIER, 409, payload)
@@ -143,12 +150,22 @@ class PlannerTests(unittest.TestCase):
 		self.guest.request("POST", NOTIFIER, 502,
 			{"calendar_id": cid, "user_id": self.guest.user_id, "event": "access-request", "access": "w"})
 		self.assertNotIn(cid, self.subscriptions(self.guest))
+		self.assertEqual(self.inbox(self.owner, cid), [])
+
+	def test_notifier_validation(self):
+		Client(self.port).request("GET", NOTIFIER, 401)
+		self.guest.request("POST", "/api/notify", 404, {})
+		self.notifier.client.request("GET", NOTIFIER, 401)
+		self.notifier.client.request("POST", NOTIFIER, 403, {})
+		self.notifier.client.request("POST", NOTIFIER, 400, {"calendar_id": 1}, {"recipient-id": "1"})
+		self.notifier.client.request("POST", "/api/notify", 400, {"calendar_id": 1}, {"recipient-id": "1"})
 
 	def test_outbox_retry(self):
 		cid = self.calendar()
 		self.notifier.delivery_status = 503
 		self.execute(f"""
 			UPDATE calendars SET type_id = 'ruz', external_id = '123' WHERE id = {cid};
+			INSERT INTO subscriptions(calendar_id, user_id) VALUES ({cid}, {self.guest.user_id});
 			INSERT INTO events(calendar_id, external_id, name) VALUES ({cid}, 'lesson-1', 'Lecture');
 		""")
 		first = self.notifier.deliveries.get(timeout=5)
@@ -158,11 +175,16 @@ class PlannerTests(unittest.TestCase):
 		self.assertEqual(first["payload"]["calendar_id"], cid)
 		event_id = self.events(self.owner, cid)["Lecture"]["event_id"]
 		self.assertEqual(first["payload"]["event_id"], event_id)
+		self.grant(self.owner, cid, self.supervisor, "s")
 		self.owner.request("DELETE", f"{EVENTS}/{event_id}", 204)
 		deleted = self.notifier.deliveries.get(timeout=5)
+		self.assertEqual(self.notifier.deliveries.get(timeout=5), deleted)
 		self.assertNotEqual(deleted["id"], first["id"])
 		self.assertEqual(deleted["payload"]["change"], "delete")
 		self.assertEqual(deleted["payload"]["event_id"], event_id)
+		self.assertEqual([row["change"] for row in self.inbox(self.owner, cid)], ["delete", "insert"])
+		self.assertEqual([row["change"] for row in self.inbox(self.supervisor, cid)], ["delete"])
+		self.assertEqual(self.inbox(self.guest, cid), [])
 
 	def test_delete_event(self):
 		cid = self.calendar()

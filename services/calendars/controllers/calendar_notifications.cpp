@@ -21,7 +21,7 @@ namespace api::calendars
 	}
 
 	drogon::Task< api::response_t > calendar_notifier::send_access_request(
-			std::int64_t calendar_id, std::int64_t user_id, std::string access)
+			std::int64_t calendar_id, std::int64_t user_id, std::int64_t owner_id, std::string access)
 	{
 		try
 		{
@@ -36,6 +36,7 @@ namespace api::calendars
 			body["event"] = "access-request";
 			body["access"] = std::move(access);
 			auto request = drogon::HttpRequest::newHttpJsonRequest(body);
+			request->addHeader("recipient-id", std::to_string(owner_id));
 			request->setMethod(drogon::Post);
 			request->setPath("/api/notifier/events");
 
