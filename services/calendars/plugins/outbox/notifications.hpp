@@ -15,6 +15,7 @@ namespace api::calendars
 	private:
 		drogon::HttpClientPtr service_client_;
 		drogon::orm::DbClientPtr db_;
+		std::string host_;
 		std::string endpoint_;
 		std::atomic_flag started_ = ATOMIC_FLAG_INIT;
 		std::atomic_flag stopped_ = ATOMIC_FLAG_INIT;

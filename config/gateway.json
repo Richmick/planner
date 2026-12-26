@@ -99,6 +99,12 @@
 						"route": "ip-hash",
 						"connection_factor": 1
 					},
+					"notifier":
+					{
+						"address": "http://127.0.0.1:5704",
+						"route": "ip-hash",
+						"connection_factor": 1
+					},
 					"scheduler":
 					{
 						"address": ["http://127.0.0.1:5703"],

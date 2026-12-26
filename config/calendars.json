@@ -89,11 +89,17 @@
 				"send_timeout": 10,
 				"notifier":
 				{
-					"host": "http://localhost:5704",
+					"host": "http://127.0.0.1:5704",
 					"endpoint": "/api/notify"
 				}
 			}
 		}
 	],
-	"custom_config": {}
+	"custom_config":
+	{
+		"notifier":
+		{
+			"address": "http://127.0.0.1:5704"
+		}
+	}
 }

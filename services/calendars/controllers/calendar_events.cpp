@@ -128,16 +128,16 @@ namespace api::calendars
 
 		try
 		{
-			const std::string actor = " FROM calendars c CROSS JOIN (SELECT CAST(? AS BIGINT) AS user_id) s";
-			const std::string remove = "DELETE FROM events WHERE id = $1 AND EXISTS (SELECT 1" + actor
-					+ " WHERE c.id = events.calendar_id AND " + can_write + ")";
+			const std::string actor = " FROM calendars c CROSS JOIN (SELECT CAST($1 AS BIGINT) AS user_id) s";
+			const std::string remove = "DELETE FROM events WHERE EXISTS (SELECT 1" + actor
+					+ " WHERE c.id = events.calendar_id AND " + can_write + ") AND id = $2";
 			auto client = drogon::app().getDbClient();
-			const auto result = co_await client->execSqlCoro(remove, id, user);
+			const auto result = co_await client->execSqlCoro(remove, user, id);
 			if (result.affectedRows())
 				co_return callback(api::response::new_response(drogon::k204NoContent));
 
 			const auto visible = co_await client->execSqlCoro("SELECT 1" + actor
-					+ " JOIN events e ON e.calendar_id = c.id WHERE e.id = $1" + subscribed_calendar_read_access,
+					+ " JOIN events e ON e.calendar_id = c.id WHERE e.id = $2" + subscribed_calendar_read_access,
 					user, id);
 			co_return callback(visible.empty() ? resp.k404_not_found : resp.k403_forbidden);
 		}

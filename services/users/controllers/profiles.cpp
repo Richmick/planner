@@ -80,9 +80,8 @@ void api::users::ctrl::profiles::init(throwing_tag_t)
 		}
 	}
 
-	if (rtoken_cookie.empty()) used_key_ = -1;
-	drogon::nosql::RedisClientPtr redisClient = drogon::app().getRedisClient();
-	if (!redisClient) used_key_ = -1;
+	if (rtoken_cookie.empty() || used_key_ < 0 || !drogon::app().getRedisClient())
+		used_key_ = -1;
 	LOG_INFO << "Profiles custom config parsing finished: rtoken support " << (used_key_ == -1 ? "disabled" : "enabled");
 }
 

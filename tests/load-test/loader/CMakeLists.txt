@@ -6,9 +6,9 @@ project("planner-load-test-loader"
 	LANGUAGES CXX
 )
 
-find_package(Drogon CONFIG REQUIRED)
 string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" is_top_level_project)
 if (is_top_level_project)
+	find_package(Drogon CONFIG REQUIRED)
 	add_subdirectory("../../../common/")
 endif()
 
