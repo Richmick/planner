@@ -6,14 +6,29 @@ if (NOT DEFINED PLANNER_RUNTIME_LIB_DIRECTORY)
 	set(PLANNER_RUNTIME_LIB_DIRECTORY "${PLANNER_RUNTIME_OUTPUT_DIRECTORY}/lib/planner")
 endif()
 
-add_executable(planner-notifier main.cpp controllers/inbox.cpp controllers/inbox.hpp)
+find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+add_executable(planner-notifier
+	main.cpp
+	controllers/inbox.cpp
+	controllers/inbox.hpp
+	controllers/devices.cpp
+	push/oauth.cpp
+	push/oauth.hpp
+	push/fcm.cpp
+	push/fcm.hpp
+	push/queue.cpp
+	push/queue.hpp
+)
+if (MSVC)
+	target_compile_options(planner-notifier PRIVATE /utf-8)
+endif()
 set_target_properties(planner-notifier PROPERTIES
 	CXX_STANDARD ${PLANNER_NOTIFIER_CXX_STANDARD}
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	RUNTIME_OUTPUT_DIRECTORY "${PLANNER_RUNTIME_OUTPUT_DIRECTORY}"
 )
-target_link_libraries(planner-notifier PRIVATE Drogon::Drogon plannerlib)
+target_link_libraries(planner-notifier PRIVATE Drogon::Drogon plannerlib OpenSSL::Crypto)
 if (pg_FOUND AND TARGET PostgreSQL::PostgreSQL)
 	target_link_libraries(planner-notifier PRIVATE PostgreSQL::PostgreSQL)
 endif()

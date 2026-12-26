@@ -7,7 +7,7 @@ Build the `planner-notifier` target or `build-all`. Pass the path to
 [notifier.json](../../config/notifier.json) as the first argument to override
 `../lib/planner/config/notifier.json`. Relative database paths use the process working directory.
 
-The service creates its inbox table and index at startup. The default database is
+The service creates its tables and indexes at startup. The default database is
 `notifier.sqlite`. For PostgreSQL, create a separate `notifier` database, configure
 the default Drogon client with `rdbms` set to `postgresql` and grant the service
 permission to create tables there.
@@ -32,11 +32,51 @@ is the health check.
 
 ## Web push
 
-The inbox works without Firebase. Push delivery is still pending.
-The server can use [Application Default Credentials](https://docs.cloud.google.com/docs/authentication/provide-credentials-adc)
-to obtain a short-lived OAuth access token for [FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api).
-Keep service credentials outside the repository and browser.
-The browser needs [web push registration](https://firebase.google.com/docs/cloud-messaging/web/get-started)
-and a service worker. Associate registrations with the signed-in account and
-[remove stale registrations](https://firebase.google.com/docs/cloud-messaging/manage-tokens).
-Send only the notification ID in a push and load the inbox through Gateway.
+Push is disabled by default. Local inbox delivery works without Firebase.
+Build Notifier with OpenSSL and a TLS-enabled Drogon installation.
+
+1. Enable the Firebase Cloud Messaging HTTP v1 API in the Firebase project.
+   Give a service account permission to send FCM messages in that project.
+   Store its JSON key outside the repository and the web root. Set
+   `GOOGLE_APPLICATION_CREDENTIALS` to the absolute path for the Notifier process.
+   This implementation reads a service account file directly.
+2. Register a web app in the same project and create a
+   [VAPID key pair](https://firebase.google.com/docs/cloud-messaging/web/get-started).
+   Copy `config/notifier.json` to `config/notifier.local.json`. Set
+   `custom_config.fcm.enabled` to `true`. Under `custom_config.fcm.web`, copy
+   `apiKey`, `appId` and `messagingSenderId` from the web app settings and set
+   `vapidKey` to the **public** VAPID key. Notifier reads `project_id` from the service account.
+3. Pass the local configuration path to `planner-notifier`. Keep the working directory
+   consistent with the database path. Serve the application via HTTPS or localhost.
+   Sign in, open **Расписание → Уведомления** and enable push in that browser.
+4. Request access to a protected calendar from a different account. The owner should
+   receive a notification. With the calendar open in the foreground, the inbox refreshes.
+   In the background, clicking the system notification opens the inbox.
+
+### Device API
+
+The gateway supplies the user ID. `GET /api/notifier/config` returns the public web
+settings or an empty object if push is disabled. `PUT /api/notifier/devices` registers
+one installation with `{"fid":"<Firebase installation ID>"}`. Existing clients may send
+`{"token":"<FCM registration token>"}` instead. `DELETE` uses the same path and body.
+One account may have several devices. Unregister a device before switching accounts.
+
+### Sending and retries
+
+Notifier signs an [OAuth 2.0 service account assertion](https://developers.google.com/identity/protocols/oauth2/service-account)
+with OpenSSL and requests the `firebase.messaging` scope. It caches the access token
+in memory and refreshes it one minute before expiry or once after HTTP 401.
+
+An inbox insert and its per-device queue entries commit together. Run one Notifier
+dispatcher per database. It sends a generic notification and a notification ID via
+[FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api).
+HTTP 202 acknowledges storage. A timeout after FCM accepts a message can lead to
+duplicate delivery. Temporary failures use exponential backoff with up to eight
+attempts. HTTP 429 delays retries by at least one minute. Numeric `Retry-After`
+values extend the delay. `UNREGISTERED` removes the device and pending deliveries.
+An HTTP 400 drops the individual push. The inbox entry remains available.
+
+The integration suite uses the OpenSSL CLI to generate temporary credentials,
+verifies JWT signatures and simulates OAuth and FCM on loopback. It sends no
+messages to Google. The test-only `emulator_port` setting requires a synthetic
+account under the `.invalid` domain.

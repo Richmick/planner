@@ -12,6 +12,7 @@
 			"name": "default",
 			"rdbms": "sqlite3",
 			"filename": "../lib/planner/db/notifier.sqlite",
+			"initialization_queries": ["PRAGMA foreign_keys = ON"],
 			"number_of_connections": 1,
 			"timeout": 5.0
 		}
@@ -23,6 +24,20 @@
 		"log":
 		{
 			"log_level": "INFO"
+		}
+	},
+	"custom_config":
+	{
+		"fcm":
+		{
+			"enabled": false,
+			"web":
+			{
+				"apiKey": "",
+				"appId": "",
+				"messagingSenderId": "",
+				"vapidKey": ""
+			}
 		}
 	},
 	"plugins":

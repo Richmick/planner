@@ -1,4 +1,6 @@
 #include "inbox.hpp"
+#include "../push/queue.hpp"
+#include <coro.hpp>
 
 #include <charconv>
 #include <cstdint>
@@ -6,16 +8,16 @@
 
 namespace api::notifier
 {
+	std::int64_t inbox::header_id(std::string_view value)
+	{
+		std::int64_t id = 0;
+		const char* end = value.data() + value.size();
+		const auto result = std::from_chars(value.data(), end, id);
+		return result.ec == std::errc{} && result.ptr == end && id > 0 ? id : 0;
+	}
+
 	namespace
 	{
-		std::int64_t header_id(std::string_view value)
-		{
-			std::int64_t id = 0;
-			const char* end = value.data() + value.size();
-			const auto result = std::from_chars(value.data(), end, id);
-			return result.ec == std::errc{} && result.ptr == end && id > 0 ? id : 0;
-		}
-
 		bool valid_id(const Json::Value& id)
 		{
 			return id.isIntegral() && id.isInt64() && id.asInt64() > 0;
@@ -54,6 +56,7 @@ namespace api::notifier
 				" created_at TEXT NOT NULL, UNIQUE (recipient_id, source_id))";
 		db->execSqlSync(schema);
 		db->execSqlSync("CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications (recipient_id, id DESC)");
+		init_push();
 	}
 
 	void inbox::initPathRouting()
@@ -61,6 +64,8 @@ namespace api::notifier
 		ADD_METHOD_TO(inbox::receive, "/api/notify", drogon::Post);
 		ADD_METHOD_TO(inbox::receive, "/api/notifier/events", drogon::Post);
 		ADD_METHOD_TO(inbox::list, "/api/notifier/events", drogon::Get);
+		ADD_METHOD_TO(inbox::device, "/api/notifier/devices", drogon::Put, drogon::Delete);
+		ADD_METHOD_TO(inbox::config, "/api/notifier/config", drogon::Get);
 	}
 
 	drogon::Task<> inbox::receive(request_t request, response_callback callback)
@@ -75,35 +80,45 @@ namespace api::notifier
 
 		const Json::Value& body = *json;
 		const auto calendar = body["calendar_id"].asInt64();
-		const auto db = drogon::app().getDbClient();
+		const bool change = request->getPath() == "/api/notify";
+		const auto& key = request->getHeader("idempotency-key");
+		if (change && (key.empty() || key.size() > 64 || !valid_change(body)))
+			co_return callback(response::new_400("INVALID_CHANGE", "Invalid outbox event"));
+		if (!change && !valid_request(body))
+			co_return callback(response::new_400("INVALID_REQUEST", "Invalid access request"));
+
 		try
 		{
-			if (request->getPath() == "/api/notify")
+			auto tx = co_await drogon::app().getDbClient()->newTransactionCoro();
+			drogon::orm::Result inserted;
+			if (change)
 			{
-				const auto& key = request->getHeader("idempotency-key");
-				if (key.empty() || key.size() > 64 || !valid_change(body))
-					co_return callback(response::new_400("INVALID_CHANGE", "Invalid outbox event"));
-
-				co_await db->execSqlCoro(
+				inserted = co_await tx->execSqlCoro(
 						"INSERT INTO notifications (recipient_id, source_id, calendar_id, kind, event_id, created_at)"
-						" VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (recipient_id, source_id) DO NOTHING",
+						" VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (recipient_id, source_id) DO NOTHING RETURNING id",
 						recipient, key, calendar, body["change"].asString(), body["event_id"].asInt64(), utc_now());
 			}
 			else
 			{
-				if (!valid_request(body))
-					co_return callback(response::new_400("INVALID_REQUEST", "Invalid access request"));
-
-				co_await db->execSqlCoro(
+				inserted = co_await tx->execSqlCoro(
 						"INSERT INTO notifications (recipient_id, calendar_id, kind, requester_id, access, created_at)"
-						" VALUES ($1, $2, 'access-request', $3, $4, $5)",
+						" VALUES ($1, $2, 'access-request', $3, $4, $5) RETURNING id",
 						recipient, calendar, body["user_id"].asInt64(), body["access"].asString(), utc_now());
 			}
+			if (push_enabled() && !inserted.empty())
+				co_await tx->execSqlCoro("INSERT INTO push_queue (notification_id, device_id)"
+						" SELECT $1, id FROM push_devices WHERE user_id = $2",
+						inserted.front()["id"].as< std::int64_t >(), recipient);
+			co_await coro::commit(std::move(tx));
 			co_return callback(response::new_response(drogon::k202Accepted));
 		}
 		catch (const drogon::orm::DrogonDbException& error)
 		{
 			co_return callback(database_error(error));
+		}
+		catch (const std::exception&)
+		{
+			co_return callback(response::new_error(code::k500_internal, "DB_ERROR", "Could not store notification"));
 		}
 	}
 

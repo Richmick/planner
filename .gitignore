@@ -29,5 +29,7 @@ build/
 /db/
 /config/calendars.docker.json
 /config/calendars.local.json
+/config/notifier.local.json
+*-firebase-adminsdk-*.json
 /config/calendars.sqlite.json
 
