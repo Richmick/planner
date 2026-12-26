@@ -14,6 +14,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from database import HOST, ROOT, create_users_db, free_port
+from firebase import OPENSSL, configure_firebase
+
+
+SERVICES = ("users", "frontend", "scheduler", "notifier", "calendars", "gateway")
+
+
+def executable(binaries, name):
+	return binaries / ("planner-" + name + (".exe" if os.name == "nt" else ""))
+
+
+def check_binaries(binaries):
+	missing = [name for name in SERVICES if not executable(binaries, name).is_file()]
+	if missing:
+		raise FileNotFoundError(f"Missing services in {binaries}: {', '.join(missing)}. "
+			"Build the build-all target and run CTest with the same configuration.")
 
 
 class Client:
@@ -80,14 +95,14 @@ def config(name):
 
 
 @contextmanager
-def service(binaries, work, name, cfg, probe, status=200):
+def service(binaries, work, name, cfg, probe, status=200, env=None):
 	port = cfg["listeners"][0]["port"]
-	executable = binaries / ("planner-" + name + (".exe" if os.name == "nt" else ""))
+	binary = executable(binaries, name)
 	filename = f"{name}.json"
 	(work / filename).write_text(json.dumps(cfg), encoding="utf-8")
 	log = work / f"{name}.log"
 	with log.open("wb") as output:
-		process = subprocess.Popen([executable, filename], cwd=work, stdout=output, stderr=output)
+		process = subprocess.Popen([binary, filename], cwd=work, stdout=output, stderr=output, env=env)
 	try:
 		deadline = time.monotonic() + 10
 		while process.poll() is None and time.monotonic() < deadline:
@@ -97,7 +112,11 @@ def service(binaries, work, name, cfg, probe, status=200):
 			except OSError:
 				time.sleep(0.05)
 		else:
-			raise RuntimeError(f"{name} failed to start, exit code {process.poll()}")
+			code = process.poll()
+			reason = f"timeout on {probe}" if code is None else f"exit code {code}"
+			if os.name == "nt" and code is not None:
+				reason += f" (0x{code & 0xFFFFFFFF:08X})"
+			raise RuntimeError(f"{binary} failed to start: {reason}")
 		yield port
 	except Exception:
 		print(log.read_text(encoding="utf-8", errors="replace")[-2000:])
@@ -114,6 +133,7 @@ def service(binaries, work, name, cfg, probe, status=200):
 
 @contextmanager
 def planner(binaries, database):
+	check_binaries(binaries)
 	with ExitStack() as stack:
 		work = Path(stack.enter_context(TemporaryDirectory(prefix="planner-")))
 		create_users_db(work)
@@ -128,8 +148,8 @@ def planner(binaries, database):
 
 		addresses = {}
 
-		def start(name, cfg, path):
-			port = stack.enter_context(service(binaries, work, name, cfg, path))
+		def start(name, cfg, path, env=None):
+			port = stack.enter_context(service(binaries, work, name, cfg, path, env=env))
 			addresses[name] = f"http://{HOST}:{port}"
 
 		users = config("users")
@@ -154,7 +174,11 @@ def planner(binaries, database):
 			inbox["db_clients"] = [dict(db, dbname="notifier", name="default", number_of_connections=1)]
 		else:
 			inbox["db_clients"][0]["filename"] = "notifier.sqlite"
-		start("notifier", inbox, "/api/notifier/status")
+		inbox["custom_config"]["fcm"]["enabled"] = False
+		env = None
+		if OPENSSL:
+			notifier.firebase, env = configure_firebase(stack, work, inbox)
+		start("notifier", inbox, "/api/notifier/status", env=env)
 		notifier.client = Client(inbox["listeners"][0]["port"])
 
 		calendars = config("calendars")

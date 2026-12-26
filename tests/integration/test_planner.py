@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import database
+from firebase import OPENSSL
 from services import Client, planner
 
 
@@ -71,9 +72,12 @@ class PlannerTests(unittest.TestCase):
 	def test_frontend(self):
 		anonymous = Client(self.port)
 		page = anonymous.request("GET", "/calendar")
-		self.assertIn(b'src="/schedule.js"', page)
-		script = anonymous.request("GET", "/schedule.js")
-		self.assertEqual(script, (database.ROOT / "services/frontend/static/schedule.js").read_bytes())
+		for name in ("schedule.js", "push.js", "notifications.js"):
+			self.assertIn(f'src="/{name}"'.encode(), page)
+			script = anonymous.request("GET", "/" + name)
+			self.assertEqual(script, (database.ROOT / "services/frontend/static" / name).read_bytes())
+		worker = anonymous.request("GET", "/firebase-messaging-sw.js?projectId=planner-test")
+		self.assertIn(b"firebase.messaging()", worker)
 
 	def test_scheduler(self):
 		path = "/api/scheduler/calculate"
@@ -159,6 +163,64 @@ class PlannerTests(unittest.TestCase):
 		self.notifier.client.request("POST", NOTIFIER, 403, {})
 		self.notifier.client.request("POST", NOTIFIER, 400, {"calendar_id": 1}, {"recipient-id": "1"})
 		self.notifier.client.request("POST", "/api/notify", 400, {"calendar_id": 1}, {"recipient-id": "1"})
+
+	@unittest.skipUnless(OPENSSL, "OpenSSL CLI required to generate temporary credentials")
+	def test_fcm_delivery(self):
+		fcm = self.notifier.firebase
+		path = "/api/notifier/devices"
+		device = {"fid": "c123456789012345678901"}
+		config = self.owner.request("GET", "/api/notifier/config")
+		self.assertEqual(set(config), {"appId", "apiKey", "messagingSenderId", "projectId", "vapidKey"})
+		self.assertEqual(config["projectId"], "planner-test")
+		Client(self.port).request("PUT", path, 401, device)
+		self.owner.request("PUT", path, 400, {"fid": "invalid"})
+		self.owner.request("PUT", path, 204, device, {"user-id": str(self.guest.user_id)})
+		self.addCleanup(self.owner.request, "DELETE", path, 204, device)
+		self.owner.request("PUT", path, 204, device)
+		self.guest.request("PUT", path, 409, device)
+		self.guest.request("DELETE", path, 204, device)
+
+		cid = self.calendar()
+		fcm.responses.put(401)
+		self.guest.request("POST", NOTIFIER, 202,
+			{"calendar_id": cid, "user_id": self.guest.user_id, "event": "access-request", "access": "r"})
+		first, message = fcm.messages.get(timeout=6)
+		second, retry = fcm.messages.get(timeout=6)
+		self.assertEqual((first, second), ("Bearer test-1", "Bearer test-2"))
+		self.assertEqual(message, retry)
+		self.assertEqual(message["fid"], device["fid"])
+		self.assertEqual(message["data"], {"notification_id": str(self.inbox(self.owner, cid)[0]["id"])})
+		for header, claims in fcm.grants:
+			self.assertEqual(header["alg"], "RS256")
+			self.assertEqual(claims["iss"], "notifications@example.invalid")
+			self.assertEqual(claims["aud"], "https://oauth2.googleapis.com/token")
+			self.assertEqual(claims["scope"], "https://www.googleapis.com/auth/firebase.messaging")
+			self.assertEqual(claims["exp"] - claims["iat"], 3600)
+
+		headers = {"recipient-id": str(self.owner.user_id), "idempotency-key": "push-retry"}
+		change = {"calendar_type": "ruz", "change": "update", "calendar_id": cid, "event_id": 1}
+		fcm.responses.put(404)
+		for _ in range(2):
+			self.notifier.client.request("POST", "/api/notify", 202, change, headers)
+		cached, update = fcm.messages.get(timeout=6)
+		self.assertEqual(cached, second)
+		self.assertEqual(len(fcm.grants), 2)
+		self.assertNotEqual(message["notification"], update["notification"])
+		self.assertEqual(len(self.inbox(self.owner, cid)), 2)
+		# The next delivery is a barrier for handling UNREGISTERED.
+		other = {"token": "another-device"}
+		self.owner.request("PUT", path, 204, other)
+		self.addCleanup(self.owner.request, "DELETE", path, 204, other)
+		headers["idempotency-key"] = "next"
+		fcm.responses.put(503)
+		self.notifier.client.request("POST", "/api/notify", 202, change, headers)
+		attempt = fcm.messages.get(timeout=6)
+		self.assertEqual(attempt[1]["token"], other["token"])
+		self.assertEqual(fcm.messages.get(timeout=16), attempt)
+		self.assertEqual(len(fcm.grants), 2)
+		self.guest.request("PUT", path, 204, device)
+		self.guest.request("DELETE", path, 204, device)
+		self.owner.request("PUT", path, 204, device)
 
 	def test_outbox_retry(self):
 		cid = self.calendar()
