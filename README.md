@@ -114,51 +114,48 @@ This web application is based on 6 microservices: 4 REST API, 1 frontend and 1 g
 
 ## 2.3 API
 
-Basically API is organized like:
+Clients send JSON requests through Gateway. Keep the session cookie returned
+at login. See the [HTTP API reference](doc/api.md) for request examples,
+response fields, error codes and [Notifier extensions](doc/api.md#notifier-extensions).
 
-Profiles:
-
-- `/api/auth/logup` POST - create new account
-- `/api/login` POST - login with password or refresh session
-- `/api/logout` POST - remove session
-
-Calendars
-
-- `/api/calendars/events/{id}` GET, DELETE, PUT
-- `/api/calendars/events?from=2026-10-24&to=2026-10-30` GET
-- `/api/calendars/events/active` GET
-- `/api/calendars/calendars/{id}` GET, DELETE, PUT
-- `/api/calendars/calendars` GET (get connected with user), POST (create)
-
-Scheduler
-
-- `/api/scheduler/calculate` POST
-
-Notifier
-
-- `/api/notifier/`
-
-API calls accepts JSON objects (obligatory passing header `Content-Type`) and returns JSON objects (with no options)
-
-**All api calls except `/api/auth/logup` & `/api/login` requires user to be logged in**
-
-More detailed description is [here](doc/api.md)
+| Operation | Endpoint |
+| --- | --- |
+| Register, sign in or sign out | `POST /api/auth/logup`, `POST /api/login`, `POST /api/logout` |
+| Read a profile | `GET /api/users/{id}` |
+| List or update source types | `GET` or `POST /api/calendars/sources` |
+| List subscriptions or subscribe | `GET` or `POST /api/calendars/calendars` |
+| Read a calendar | `GET /api/calendars/calendars/{id}` |
+| Request or grant access | `POST /api/notifier/events`, `POST /api/calendars/calendars/{id}/access` |
+| Read events by date or completion status | `GET /api/calendars/events?from=2026-10-24&to=2026-10-30`, `GET /api/calendars/events/active` |
+| Submit event IDs | `POST /api/scheduler/calculate` |
 
 ## 2.4 Auth system
 
 ### 2.4.1 Authentication
 
-User can always log in with login-password pair but it requires salted password hashing by special algorithms which requires some time. If he checks flag `remember_me` then server will generate refresh JWT token. Such token is transmitted in response partly as a part of a JSON object (field `refresh` - JWT header & payload) and partly as http-only cookie (JWT signature). And this token can be used once to refresh a session which is way faster.
+The Users service verifies a salted password hash. When refresh is configured
+and `remember_me` is enabled, login returns the JWT header and payload in
+`refresh` and sets the signature in an HTTP-only cookie. Send both parts to
+`POST /api/login` to renew the session.
 
-### 2.4.2 Authorization
+## 2.4.2 Authorization
 
-Gateway maintains access sessions and rejects unauthorized clients. If user has already logged in gateway appends user id and role to every passing request as a header except URLs supporting unauthorized access
+Gateway checks the session and supplies `user-id` and `user-name` to internal
+handlers. Calendars checks ownership, visibility and grants on each read.
 
 ## 2.5 Notifications & external sources
 
-Notifications are implemented via Firebase Cloud Messaging (FCM) system. Most common use case is schedule update
+Calendars writes changes from RUZ to an outbox in the same transaction as
+the event. The relay forwards changes to subscribers with read access.
+The [Notifier implementation](doc/api.md#notifier-extensions) stores a personal
+inbox and can send web push notifications through Firebase Cloud Messaging.
 
-External schedules are updated by calendars service and it uses outbox pattern to ensure notification delivery for all calendar subscribers
+## 2.6 Database schema
+
+The [user and event schema](doc/schema.md) shows how profiles, calendar
+subscriptions, access grants and personal event overrides fit together.
+It includes the SQLite profile definition and compares event fields in
+PostgreSQL and SQLite.
 
 # 3 Setup
 
