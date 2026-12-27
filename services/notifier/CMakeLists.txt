@@ -21,6 +21,10 @@ add_executable(planner-notifier
 )
 if (MSVC)
 	target_compile_options(planner-notifier PRIVATE /utf-8)
+	# PostgreSQL for Windows ships its own openssl/ headers.
+	set_property(TARGET planner-notifier PROPERTY NO_SYSTEM_FROM_IMPORTED ON)
+	target_include_directories(planner-notifier BEFORE PRIVATE
+		"$<TARGET_PROPERTY:OpenSSL::Crypto,INTERFACE_INCLUDE_DIRECTORIES>")
 endif()
 set_target_properties(planner-notifier PROPERTIES
 	CXX_STANDARD ${PLANNER_NOTIFIER_CXX_STANDARD}
