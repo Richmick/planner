@@ -72,7 +72,7 @@ class PlannerTests(unittest.TestCase):
 	def test_frontend(self):
 		anonymous = Client(self.port)
 		page = anonymous.request("GET", "/calendar")
-		for name in ("schedule.js", "push.js", "notifications.js"):
+		for name in ("schedule.js", "schedule-sync.js", "push.js", "notifications.js"):
 			self.assertIn(f'src="/{name}"'.encode(), page)
 			script = anonymous.request("GET", "/" + name)
 			self.assertEqual(script, (database.ROOT / "services/frontend/static" / name).read_bytes())

@@ -3,7 +3,7 @@ window.scheduleEditor = ({
 	model, highlight,
 	moveTask, removeTask, deleteEvent, describeError, setStatus, save
 }) => {
-	const { settings, locked, effectiveInterval, duration, bounds, fits } = model;
+	const { settings, rulesFor, locked, effectiveInterval, duration, bounds, fits } = model;
 
 	function makeDialog() {
 		const dialog = element("dialog", "schedule-dialog");
@@ -77,7 +77,7 @@ window.scheduleEditor = ({
 		moveDate.closest(".schedule-dialog-fields").hidden = false;
 		fixed.indeterminate = false;
 		const interval = effectiveInterval(task);
-		const rules = settings.get(task.key);
+		const rules = rulesFor(task);
 		dialog.querySelector("#schedule-move-title").textContent = task.name;
 		dialog.querySelector("#task-info").textContent = taskInfo(task);
 		moveDate.value = dateKey(interval?.start ?? getDate());
@@ -121,7 +121,7 @@ window.scheduleEditor = ({
 		}
 		const pending = new Map();
 		for (const task of editing) {
-			const rules = { ...settings.get(task.key) };
+			const rules = { ...rulesFor(task) };
 			if (changedFields.has(minutes) && minutes.value) rules.minutes = minutes.valueAsNumber;
 			for (const [field, input] of [["fixed", fixed], ["after", after], ["before", before]]) {
 				if (editing.length === 1 || changedFields.has(input)) {
@@ -207,8 +207,8 @@ window.scheduleEditor = ({
 		moveDate.disabled = moveTime.disabled = true;
 		saveButton.hidden = poolButton.hidden = removeButton.hidden = true;
 		fixed.indeterminate = tasks.some((task) => Boolean(locked(task)) !== fixed.checked);
-		if (tasks.some((task) => (settings.get(task.key)?.after ?? "") !== after.value)) after.value = "";
-		if (tasks.some((task) => (settings.get(task.key)?.before ?? "") !== before.value)) before.value = "";
+		if (tasks.some((task) => (rulesFor(task)?.after ?? "") !== after.value)) after.value = "";
+		if (tasks.some((task) => (rulesFor(task)?.before ?? "") !== before.value)) before.value = "";
 		settingsButton.focus();
 	});
 
@@ -233,10 +233,13 @@ window.scheduleEditor = ({
 		if (task && !locked(task)) moveTask(task, null);
 	});
 	removeButton.addEventListener("click", async () => {
-		const task = selected;
-		if (!task || removeButton.disabled) return;
+		if (!selected || removeButton.disabled) return;
+		const task = lookup(selected.key);
+		if (!task) return dialog.close();
 		if (!task.local) {
-			if (!task.event.can_delete || !confirm("Удалить событие со всеми его интервалами для всех участников календаря?")) return;
+			const message = task.event.source_type === "@tasks" ? "Удалить задачу?"
+				: "Удалить событие со всеми его интервалами для всех участников календаря?";
+			if (!task.event.can_delete || !confirm(message)) return;
 			const id = task.event.event_id;
 			removeButton.disabled = true;
 			try {
@@ -244,7 +247,7 @@ window.scheduleEditor = ({
 			} catch (error) {
 				const message = error.status === 403 ? "У вас нет права удалять это событие."
 					: error.status === 404 ? "Событие больше недоступно." : describeError(error);
-				if (selected === task) {
+				if (selected?.key === task.key) {
 					moveError.textContent = message;
 					moveError.hidden = false;
 				} else setStatus(message, true);
@@ -253,7 +256,7 @@ window.scheduleEditor = ({
 				removeButton.disabled = false;
 			}
 		}
-		if (selected === task) dialog.close();
+		if (selected?.key === task.key) dialog.close();
 		removeTask(task);
 	});
 	dialog.querySelector("#schedule-move-cancel").addEventListener("click", () => dialog.close());

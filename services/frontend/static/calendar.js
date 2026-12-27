@@ -231,7 +231,8 @@
 		}
 	}
 
-	const schedule = window.initSchedule({ getJson, describeError, deleteEvent });
+	const schedule = window.initSchedule({ request, getJson, describeError, deleteEvent,
+		onCreate: () => loadCalendars().catch(showListError) });
 
 	groupForm.addEventListener("submit", async (event) => {
 		event.preventDefault();

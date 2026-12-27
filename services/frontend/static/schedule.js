@@ -69,7 +69,7 @@
 		finishGroup();
 	}
 
-	window.initSchedule = ({ getJson, describeError, deleteEvent }) => {
+	window.initSchedule = ({ request, getJson, describeError, deleteEvent, onCreate }) => {
 		const grid = document.getElementById("schedule-grid");
 		const scroll = document.getElementById("schedule-scroll");
 		const pool = document.getElementById("schedule-pool-list");
@@ -81,7 +81,7 @@
 		const taskForm = document.getElementById("schedule-task-form");
 		const taskInput = document.getElementById("schedule-task-name");
 		const model = window.scheduleTasks(setStatus);
-		const { placements, localTasks, persist, locked, effectiveInterval, bounds } = model;
+		const { placements, localTasks, locked, effectiveInterval, bounds } = model;
 		let weekly = !matchMedia("(max-width: 700px)").matches;
 		let anchor = midnight(new Date());
 		let datedEvents = [];
@@ -91,6 +91,21 @@
 		let activeRequest = 0;
 		let firstRender = true;
 		let renderPending = false;
+
+		const syncStatus = document.getElementById("sync-status");
+		const sync = window.scheduleSync({
+			model, request, render,
+			getEvents: () => [...activeEvents, ...datedEvents],
+			addEvent(event) {
+				if (!activeEvents.some((item) => item.source_type === "@tasks")) onCreate();
+				activeEvents.push(event);
+			},
+			reload: () => refresh(false),
+			report(message) {
+				syncStatus.textContent = message;
+				syncStatus.hidden = !message;
+			}
+		});
 
 		function setStatus(message, error = false) {
 			status.textContent = message;
@@ -200,11 +215,14 @@
 			updateSelection();
 		}
 
-		async function loadPeriod() {
+		async function loadPeriod(quiet = false) {
 			const request = ++periodRequest;
-			datedEvents = [];
-			render();
-			setStatus("Загрузка расписания…");
+			const writes = sync.writes;
+			if (!quiet) {
+				datedEvents = [];
+				render();
+				setStatus("Загрузка расписания…");
+			}
 			const days = visibleDays(anchor, weekly);
 			// The API interprets date filters in Moscow. Include adjacent dates for local-time display.
 			const query = new URLSearchParams({
@@ -214,10 +232,12 @@
 			try {
 				const events = await getJson(`/api/calendars/events?${query}`);
 				if (request !== periodRequest) return;
+				if (writes !== sync.writes) return loadPeriod(quiet);
 				if (!Array.isArray(events)) throw new SyntaxError("Expected an event array");
+				if (quiet && JSON.stringify(datedEvents) === JSON.stringify(events)) return;
 				datedEvents = events;
 				render();
-				setStatus("");
+				if (!quiet) setStatus("");
 			} catch (error) {
 				if (request !== periodRequest) return;
 				if ([401, 403, 419].includes(error.status)) {
@@ -229,21 +249,25 @@
 			}
 		}
 
-		async function refreshActive() {
+		async function refreshActive(quiet = false) {
 			const request = ++activeRequest;
+			const writes = sync.writes;
 			try {
 				const events = await getJson("/api/calendars/events/active");
 				if (request === activeRequest && Array.isArray(events)) {
+					if (writes !== sync.writes) return refreshActive(quiet);
+					if (quiet && JSON.stringify(activeEvents) === JSON.stringify(events)) return;
 					activeEvents = events;
 					render();
 				}
-			} catch {
-				// Dated events still work if the optional active-events request fails.
+			} catch (error) {
+				if (request === activeRequest) setStatus(describeError(error), true);
 			}
 		}
 
-		function refresh() {
-			return Promise.all([loadPeriod(), refreshActive()]);
+		async function refresh(upload = true, quiet = false) {
+			await Promise.all([loadPeriod(quiet), refreshActive(quiet)]);
+			if (upload) await sync.sync();
 		}
 
 		function setView(nextDate, nextWeekly = weekly) {
@@ -274,7 +298,7 @@
 
 		function moveTask(task, start) {
 			placements.set(task.key, start?.toISOString() ?? null);
-			persist();
+			sync.save();
 			render();
 			const days = visibleDays(anchor, weekly);
 			if (start && (start < days[0] || start >= addDays(days.at(-1), 1))) setView(start);
@@ -310,7 +334,7 @@
 			model, highlight,
 			moveTask, removeTask, deleteEvent, describeError, setStatus,
 			save() {
-				persist();
+				sync.save();
 				render();
 			}
 		});
@@ -342,7 +366,7 @@
 			let message = "Распределено задач: " + plan.placements.size + ".";
 			if (plan.skipped.length) message += " Не хватило подходящего времени: " + plan.skipped.length + ".";
 			setStatus(message);
-			persist();
+			sync.save();
 			render();
 			const first = [...plan.placements.values()].sort()[0];
 			if (first) {
@@ -388,7 +412,7 @@
 			const id = crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 			localTasks.push({ id, name });
 			taskForm.reset();
-			persist();
+			sync.save();
 			render();
 		});
 
@@ -400,11 +424,25 @@
 
 		function syncSession() {
 			if (!model.switchUser()) return;
+			++periodRequest;
+			++activeRequest;
+			sync.reset();
 			activeEvents = [];
 			datedEvents = [];
 			resetEditor();
 			render();
+			if (localStorage.getItem("user-id")) refresh();
 		}
+		window.addEventListener("storage", (event) => {
+			if (!event.key || event.key === "user-id") syncSession();
+		});
+		window.addEventListener("online", () => refresh());
+		function checkUpdates() {
+			if (document.hidden || !localStorage.getItem("user-id") || drag.active()) return;
+			if (!document.querySelector(".schedule-dialog[open]")) refresh(true, true);
+		}
+		window.addEventListener("focus", checkUpdates);
+		window.setInterval(checkUpdates, 30000);
 		window.addEventListener("session-ended", syncSession);
 		window.addEventListener("session-restored", syncSession);
 		refresh();
