@@ -50,6 +50,7 @@ function showError(e, code) {
 		button.disabled = true;
 		feedback.hidden = true;
 		try {
+			await window.plannerPush?.detach().catch(() => {});
 			const response = await plannerApi.request("/api/logout", { method: "POST", credentials: "same-origin" });
 			if (response.status === 429) {
 				feedback.textContent = "Слишком много запросов. Повторите выход позже.";

@@ -67,7 +67,7 @@ jobs:
           name: binaries
           path: ${{ github.workspace }}/build
       - name: Install runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3 libsodium-dev tzdata
+        run: sudo apt-get update && sudo apt-get install -y python3 libsodium-dev tzdata openssl
       - name: Run integration tests
         working-directory: ${{ github.workspace }}
         run: |

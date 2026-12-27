@@ -158,6 +158,7 @@ namespace api::calendars
 		const access_level requested = level(access);
 		if (requested == access_level::none) co_return callback(resp.k400_invalid_access);
 
+		std::int64_t owner_id;
 		try
 		{
 			const auto database = drogon::app().getDbClient();
@@ -173,11 +174,12 @@ namespace api::calendars
 			if (visibility != "protected") co_return callback(resp.k403_forbidden);
 			if (owner || level(calendar["access"].as< std::string >()) >= requested)
 				co_return callback(resp.k409_access_already_granted);
+			owner_id = calendar["owner_id"].as< std::int64_t >();
 		}
 		catch (const drogon::orm::DrogonDbException& error)
 		{
 			co_return callback(database_error(error));
 		}
-		co_return callback(co_await notifier.send_access_request(calendar_id, user_id, access));
+		co_return callback(co_await notifier.send_access_request(calendar_id, user_id, owner_id, access));
 	}
 }

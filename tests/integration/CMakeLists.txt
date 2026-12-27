@@ -13,6 +13,13 @@ function(add_planner_integration_test name)
 endfunction()
 
 add_planner_integration_test(integration_sqlite)
+add_custom_target(check-integration-sqlite
+	COMMAND "${CMAKE_CTEST_COMMAND}" -C "$<CONFIG>" -R "^integration_sqlite$" --output-on-failure
+	DEPENDS planner-gateway planner-users planner-calendars planner-scheduler planner-frontend planner-notifier
+	WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+	USES_TERMINAL
+	VERBATIM
+)
 if (PLANNER_TEST_POSTGRESQL)
 	add_planner_integration_test(integration_postgresql --postgres)
 endif()

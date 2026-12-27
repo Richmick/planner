@@ -16,8 +16,6 @@
 	const accessForm = document.getElementById("calendar-access-request");
 	const accessButton = accessForm.querySelector("button");
 	const accessStatus = document.getElementById("access-request-status");
-	const grantForm = document.getElementById("notification-grant");
-	const grantStatus = document.getElementById("grant-status");
 	let protectedCalendar = null;
 
 	class HttpError extends Error {
@@ -213,25 +211,7 @@
 		}
 	});
 
-	grantForm.addEventListener("submit", async (event) => {
-		event.preventDefault();
-		const button = grantForm.querySelector("button");
-		if (button.disabled) return;
-		const { calendarId, userId, access } = grantForm.dataset;
-		button.disabled = true;
-		setFeedback(grantStatus, "Предоставление доступа…");
-		try {
-			await request(`${calendarsUrl}/${calendarId}/access`, {
-				method: "POST",
-				body: { user_id: Number(userId), access }
-			});
-			setFeedback(grantStatus, "Доступ предоставлен.");
-		} catch (error) {
-			const message = error.status === 403 ? "У вас нет права выдавать доступ (403)." : describeError(error);
-			setFeedback(grantStatus, `Не удалось предоставить доступ. ${message}`, true);
-			button.disabled = false;
-		}
-	});
+	window.initNotifications({ calendarsUrl, request, getJson, describeError, setFeedback, createText });
 
 	const loadCalendars = async () => renderCalendars(await getJson(calendarsUrl));
 

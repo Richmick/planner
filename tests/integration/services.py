@@ -14,6 +14,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from database import HOST, ROOT, create_users_db, free_port
+from firebase import OPENSSL, configure_firebase
+
+
+SERVICES = ("users", "frontend", "scheduler", "notifier", "calendars", "gateway")
+
+
+def executable(binaries, name):
+	return binaries / ("planner-" + name + (".exe" if os.name == "nt" else ""))
+
+
+def check_binaries(binaries):
+	missing = [name for name in SERVICES if not executable(binaries, name).is_file()]
+	if missing:
+		raise FileNotFoundError(f"Missing services in {binaries}: {', '.join(missing)}. "
+			"Build the build-all target and run CTest with the same configuration.")
 
 
 class Client:
@@ -45,16 +60,23 @@ class Client:
 			conn.close()
 
 
-class Notifier(BaseHTTPRequestHandler):
+class NotifierProxy(BaseHTTPRequestHandler):
 	def do_POST(self):
-		body = self.rfile.read(int(self.headers["Content-Length"]))
-		if self.path == "/outbox":
-			self.server.deliveries.put(json.loads(body))
+		body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+		headers = {"recipient-id": self.headers["recipient-id"]}
+		if self.path == "/api/notify":
+			key = self.headers["idempotency-key"]
+			headers["idempotency-key"] = key
+			# Lose the acknowledgement after storage to exercise duplicate delivery.
+			self.server.client.request("POST", self.path, 202, body, headers)
+			self.server.deliveries.put({"id": key, "payload": body})
 			status = self.server.delivery_status
-			self.server.delivery_status = 201
+			self.server.delivery_status = 202
 		else:
-			self.server.requests.append((self.path, json.loads(body)))
+			self.server.requests.append((self.path, body))
 			status = self.server.status
+			if status == 202:
+				self.server.client.request("POST", self.path, 202, body, headers)
 		self.send_response(status)
 		self.send_header("Content-Length", "0")
 		self.end_headers()
@@ -73,14 +95,14 @@ def config(name):
 
 
 @contextmanager
-def service(binaries, work, name, cfg, probe, status=200):
+def service(binaries, work, name, cfg, probe, status=200, env=None):
 	port = cfg["listeners"][0]["port"]
-	executable = binaries / ("planner-" + name + (".exe" if os.name == "nt" else ""))
+	binary = executable(binaries, name)
 	filename = f"{name}.json"
 	(work / filename).write_text(json.dumps(cfg), encoding="utf-8")
 	log = work / f"{name}.log"
 	with log.open("wb") as output:
-		process = subprocess.Popen([executable, filename], cwd=work, stdout=output, stderr=output)
+		process = subprocess.Popen([binary, filename], cwd=work, stdout=output, stderr=output, env=env)
 	try:
 		deadline = time.monotonic() + 10
 		while process.poll() is None and time.monotonic() < deadline:
@@ -90,7 +112,11 @@ def service(binaries, work, name, cfg, probe, status=200):
 			except OSError:
 				time.sleep(0.05)
 		else:
-			raise RuntimeError(f"{name} failed to start, exit code {process.poll()}")
+			code = process.poll()
+			reason = f"timeout on {probe}" if code is None else f"exit code {code}"
+			if os.name == "nt" and code is not None:
+				reason += f" (0x{code & 0xFFFFFFFF:08X})"
+			raise RuntimeError(f"{binary} failed to start: {reason}")
 		yield port
 	except Exception:
 		print(log.read_text(encoding="utf-8", errors="replace")[-2000:])
@@ -107,22 +133,23 @@ def service(binaries, work, name, cfg, probe, status=200):
 
 @contextmanager
 def planner(binaries, database):
+	check_binaries(binaries)
 	with ExitStack() as stack:
 		work = Path(stack.enter_context(TemporaryDirectory(prefix="planner-")))
 		create_users_db(work)
 		db, execute = stack.enter_context(database(work))
-		notifier = stack.enter_context(ThreadingHTTPServer((HOST, 0), Notifier))
-		notifier.status = 201
+		notifier = stack.enter_context(ThreadingHTTPServer((HOST, 0), NotifierProxy))
+		notifier.status = 202
 		notifier.requests = []
 		notifier.deliveries = queue.Queue()
-		notifier.delivery_status = 201
+		notifier.delivery_status = 202
 		threading.Thread(target=notifier.serve_forever, daemon=True).start()
 		stack.callback(notifier.shutdown)
 
 		addresses = {}
 
-		def start(name, cfg, path):
-			port = stack.enter_context(service(binaries, work, name, cfg, path))
+		def start(name, cfg, path, env=None):
+			port = stack.enter_context(service(binaries, work, name, cfg, path, env=env))
 			addresses[name] = f"http://{HOST}:{port}"
 
 		users = config("users")
@@ -141,13 +168,30 @@ def planner(binaries, database):
 		start("frontend", frontend, "/calendar")
 		start("scheduler", config("scheduler"), "/api/scheduler/status")
 
+		inbox = config("notifier")
+		if db["rdbms"] == "postgresql":
+			execute("CREATE DATABASE notifier;")
+			inbox["db_clients"] = [dict(db, dbname="notifier", name="default", number_of_connections=1)]
+		else:
+			inbox["db_clients"][0]["filename"] = "notifier.sqlite"
+		inbox["custom_config"]["fcm"]["enabled"] = False
+		env = None
+		if OPENSSL:
+			notifier.firebase, env = configure_firebase(stack, work, inbox)
+		start("notifier", inbox, "/api/notifier/status", env=env)
+		notifier.client = Client(inbox["listeners"][0]["port"])
+
 		calendars = config("calendars")
 		calendars["db_clients"] = [dict(db, name="default", number_of_connections=1)]
-		custom = calendars["custom_config"]
-		custom["notifier"]["address"] = f"http://{HOST}:{notifier.server_port}"
-		custom["sources"]["ruz"].update(sync_on_startup=False, base_url=custom["notifier"]["address"])
-		relay = next(p for p in calendars["plugins"] if p["name"] == "api::calendars::outbox_relay")
-		relay["config"].update(url=custom["notifier"]["address"] + "/outbox", retry_minutes=0.005)
+		proxy_url = f"http://{HOST}:{notifier.server_port}"
+		calendars["custom_config"]["notifier"]["address"] = proxy_url
+		plugins = {p["name"]: p["config"] for p in calendars["plugins"]}
+		poller = plugins["api::calendars::ruz::poller"]
+		poller["host"] = proxy_url
+		poller["sync"]["on_startup"] = False
+		relay = plugins["api::calendars::outbox_relay"]
+		relay["notifier"]["host"] = proxy_url
+		relay["retry_minutes"] = 0.005
 		start("calendars", calendars, "/api/calendars/sources")
 
 		gateway = config("gateway")

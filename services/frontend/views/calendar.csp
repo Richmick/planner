@@ -121,31 +121,12 @@
 			</details>
 
 			<details id="notification-tools" class="planner-disclosure">
-				<summary>Уведомления</summary>
+				<summary>Уведомления <span class="pool-count" id="inbox-count" aria-live="polite" hidden></span></summary>
 				<div class="planner-disclosure-body">
-					<p class="notification-note">Пример уведомлений</p>
-					<ul class="notification-list" tabindex="0" aria-label="Уведомления">
-						<li>
-							<h3>Запрос на чтение</h3>
-							<p>Пользователь №42 запрашивает доступ к календарю №102.</p>
-							<form id="notification-grant" data-calendar-id="102" data-user-id="42" data-access="r">
-								<button type="submit">Предоставить доступ</button>
-							</form>
-							<p id="grant-status" class="calendar-feedback" role="status" hidden></p>
-						</li>
-						<li>
-							<h3>Запрос на редактирование</h3>
-							<p>Пользователь №58 запрашивает доступ к календарю №109.</p>
-						</li>
-						<li>
-							<h3>Доступ предоставлен</h3>
-							<p>Пользователь №31 может читать календарь №101.</p>
-						</li>
-						<li>
-							<h3>Доступ отозван</h3>
-							<p>Пользователь №19 потерял доступ к календарю №106.</p>
-						</li>
-					</ul>
+					<button id="push-toggle" type="button" class="button-subtle" hidden>Включить push-уведомления</button>
+					<p id="push-status" class="notification-note" role="status" hidden></p>
+					<p id="inbox-status" class="notification-note" role="status" hidden></p>
+					<ul id="inbox" class="notification-list" tabindex="0" aria-label="Уведомления"></ul>
 				</div>
 			</details>
 		</aside>
@@ -158,4 +139,5 @@
 <script src="/schedule-range.js"></script>
 <script src="/schedule-drag.js"></script>
 <script src="/schedule.js"></script>
+<script src="/notifications.js"></script>
 <script src="/calendar.js"></script>

@@ -1,4 +1,5 @@
 #include "notifications.hpp"
+#include "controllers/calendar_read_access.hpp"
 
 #include <http_utils.hpp>
 
@@ -16,11 +17,12 @@ void api::calendars::outbox_relay::initAndStart(const Json::Value& config)
 		LOG_FATAL << "Outbox notifications delivery missing notifier URL - disable outbox";
 		return;
 	}
-	if (!notifier.isObject()) throw std::invalid_argument("noifier expected to be an object");
+	if (!notifier.isObject()) throw std::invalid_argument("notifier expected to be an object");
+	host_ = notifier["host"].asString();
 	endpoint_ = notifier["endpoint"].asString();
 
 	trantor::EventLoop* loop = drogon::app().getLoop();
-	service_client_ = drogon::HttpClient::newHttpClient(notifier["host"].asString(), loop);
+	service_client_ = drogon::HttpClient::newHttpClient(host_, loop);
 	db_ = drogon::app().getDbClient();
 	loop->queueInLoop([this]{flush();});
 	timer_ = loop->runEvery(retry_delay_, [this]{flush();});
@@ -32,17 +34,30 @@ void api::calendars::outbox_relay::shutdown()
 }
 coro::task< bool > api::calendars::outbox_relay::deliver(const std::string& id, const std::string& payload)
 {
-	api::request_t req = drogon::HttpRequest::newHttpRequest();
-	req->setContentTypeCode(api::content::CT_APPLICATION_JSON);
-	req->setMethod(drogon::Post);
-	req->setBody(payload);
-	req->setPath(endpoint_);
-	req->setPathEncode(false);
-	const api::response_t resp = co_await service_client_->sendRequestCoro(req, send_timeout_.count());
-	if (!api::code::ok(resp->getStatusCode()))
+	static const std::string recipients = std::string(
+			"SELECT s.user_id FROM subscriptions s JOIN calendars c ON c.id = s.calendar_id"
+			" JOIN outbox_events o ON c.id = CAST(o.payload ->> 'calendar_id' AS BIGINT)"
+			" WHERE o.id = $1 AND s.user_id > 0") + subscribed_calendar_read_access;
+	const auto users = co_await db_->execSqlCoro(recipients, id);
+	for (const auto& user: users)
 	{
-		LOG_WARN << "Outbox delivery " << id << " returned HTTP " << resp->getStatusCode();
-		co_return false;
+		if (stopped_.test()) co_return false;
+		auto req = drogon::HttpRequest::newHttpRequest();
+		req->setContentTypeCode(api::content::CT_APPLICATION_JSON);
+		req->setMethod(drogon::Post);
+		req->addHeader("recipient-id", user["user_id"].as< std::string >());
+		req->addHeader("idempotency-key", id);
+		req->setBody(payload);
+		req->setPath(endpoint_);
+		req->setPathEncode(false);
+		const auto resp = co_await service_client_->sendRequestCoro(req, send_timeout_.count());
+		if (resp->version() == drogon::Version::kHttp10 || resp->ifCloseConnection())
+			service_client_ = drogon::HttpClient::newHttpClient(host_, drogon::app().getLoop());
+		if (!api::code::ok(resp->getStatusCode()))
+		{
+			LOG_WARN << "Outbox delivery " << id << " returned HTTP " << resp->getStatusCode();
+			co_return false;
+		}
 	}
 	co_return true;
 }

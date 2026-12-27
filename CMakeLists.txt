@@ -42,7 +42,7 @@ add_subdirectory(services/users)
 
 add_subdirectory(services/calendars)
 add_subdirectory(services/scheduler)
-#add_subdirectory(services/notifier)
+add_subdirectory(services/notifier)
 
 if (PLANNER_BUILD_UNIT_TESTS OR PLANNER_BUILD_INTEGRATION_TESTS)
 	enable_testing()
@@ -63,6 +63,7 @@ add_custom_target("build-all" DEPENDS
 	planner-frontend
 	planner-users
 	planner-scheduler
+	planner-notifier
 	planner-calendars
 )
 if (PLANNER_BUILD_UNIT_TESTS)

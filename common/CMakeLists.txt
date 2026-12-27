@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.10)
 
-find_package(Drogon CONFIG REQUIRED)
+if (NOT TARGET Drogon::Drogon)
+	find_package(Drogon CONFIG REQUIRED)
+endif()
 
 setup_cpp_std(Commonlib 23)
 

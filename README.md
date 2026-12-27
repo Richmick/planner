@@ -89,22 +89,29 @@ cmake ..
 ```
 Build from `./build`:
 ```shell
-cmake --build . --parallel --target build-all
+cmake --build . --config Release --parallel --target build-all
 ```
 
 ### Integration tests
 Run the suite from the build directory with Python 3.8+ and SQLite 3.38+ installed.
-For multi-configuration generators, use the same configuration for the build and CTest.
+On Windows, run the following command from the configured build directory to
+build all six services and run the SQLite suite in the same configuration.
+
+```shell
+cmake --build . --config Release --target check-integration-sqlite
+```
+
+To run all configured integration tests after building the services, use the same configuration.
 
 ```shell
 ctest -C Release -L integration --output-on-failure
 ```
 
-The tests start Gateway, Users, Frontend, Calendars and Scheduler on local ports.
-Each run uses temporary databases and a local HTTP stub for Notifier.
+The tests start all six services on local ports with temporary databases.
+A local proxy simulates failed deliveries and lost acknowledgements from [Notifier](services/notifier/README.md).
 
 Configure CMake with `-DPLANNER_TEST_POSTGRESQL=ON` to also run the suite against
-PostgreSQL for Calendars. This requires Drogon with both database drivers and
+PostgreSQL for Calendars and Notifier. This requires Drogon with both database drivers and
 PostgreSQL 18+ tools (`initdb`, `pg_ctl`, `psql`) on `PATH`. Run as a non-root
 user so `initdb` can create the temporary cluster.
 

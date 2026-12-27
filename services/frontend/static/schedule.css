@@ -292,6 +292,9 @@
 .calendar-item p, .event-item p { margin-top: 0.3rem; color: var(--muted); }
 .event-status { display: block; margin-top: 0.35rem; color: var(--muted); font-size: 0.75rem; }
 .notification-note { color: var(--muted); font-size: 0.78rem; }
+#inbox-count { margin-left: auto; }
+.notification-list time { font-size: 0.74rem; color: var(--muted); }
+.notification-list a { font-size: 0.8rem; }
 .notification-list {
 	max-height: 245px;
 	overflow-y: auto;

@@ -17,6 +17,6 @@ namespace api::calendars
 
 	public:
 		drogon::Task< api::response_t > send_access_request(
-				std::int64_t calendar_id, std::int64_t user_id, std::string access);
+				std::int64_t calendar_id, std::int64_t user_id, std::int64_t owner_id, std::string access);
 	};
 }
