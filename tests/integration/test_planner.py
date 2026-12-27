@@ -240,6 +240,21 @@ class PlannerTests(unittest.TestCase):
 		self.assertEqual(set(self.events(self.owner, cid)), {"Lecture"})
 		self.assertEqual(self.inbox(self.owner, cid)[0]["event_id"], change["payload"]["event_id"])
 
+		self.execute(f"INSERT INTO subscriptions(calendar_id, user_id) VALUES ({cid}, {self.guest.user_id});")
+		lesson = self.events(self.guest, cid)["Lecture"]
+		slot = {"start": None, "minutes": 90, "fixed": False}
+		update = {"event_id": lesson["event_id"], "version": lesson["version"], "revision": 0, "slots": [slot]}
+		self.guest.request("PATCH", EVENTS, 204, {"user_id": self.guest.user_id, "events": [update]})
+		self.assertEqual(self.events(self.guest, cid)["Lecture"]["scheduled"], [])
+		self.assertEqual(self.events(self.owner, cid)["Lecture"]["scheduled"], lesson["scheduled"])
+
+		# Only a change to the original lesson should reach the outbox.
+		self.execute(f"UPDATE events SET name = 'Seminar', version = version + 1 WHERE id = {lesson['event_id']};")
+		notice = self.notifier.deliveries.get(timeout=5)["payload"]
+		self.assertEqual((notice["change"], notice["name"]), ("update", "Seminar"))
+		self.assertEqual(self.events(self.guest, cid)["Seminar"]["scheduled"], [])
+		self.guest.request("PATCH", EVENTS, 409, {"user_id": self.guest.user_id, "events": [dict(update, revision=1)]})
+
 	def test_outbox_retry(self):
 		cid = self.calendar()
 		self.notifier.delivery_status = 503
@@ -281,6 +296,63 @@ class PlannerTests(unittest.TestCase):
 		self.guest.request("DELETE", path, 204)
 		self.assertEqual(self.events(self.owner, cid), {})
 		self.guest.request("DELETE", path, 404)
+
+	def test_personal_schedule(self):
+		body = {"user_id": self.owner.user_id, "client_id": "first-task", "name": "Review"}
+		Client(self.port).request("POST", EVENTS, 401, body)
+		self.guest.request("POST", EVENTS, 403, body)
+		created = self.owner.request("POST", EVENTS, 201, body)
+		self.assertEqual(self.owner.request("POST", EVENTS, 201, body), created)
+		cid, eid = created["calendar_id"], created["event_id"]
+		calendar = self.owner.request("GET", f"{CALENDARS}/{cid}")
+		self.assertEqual(calendar["metadata"]["name"], "Личные задачи")
+		self.assertEqual(calendar["visibility"], "private")
+		self.guest.request("GET", f"{CALENDARS}/{cid}", 404)
+		self.assertEqual(self.events(self.guest, cid), {})
+		self.assertEqual(self.events(self.owner, cid)["Review"]["scheduled"], [])
+		slot = {"start": "2030-01-02T10:00:00.000Z", "minutes": 45, "fixed": True,
+			"after": "2030-01-02T09:00:00.000Z", "before": "2030-01-02T10:45:00.000Z"}
+		change = {"event_id": eid, "version": 1, "revision": 0, "slots": [slot]}
+		update = {"user_id": self.owner.user_id, "events": [change]}
+		self.guest.request("PATCH", EVENTS, 404, dict(update, user_id=self.guest.user_id))
+		self.owner.request("PATCH", EVENTS, 204, update)
+		self.owner.request("PATCH", EVENTS, 409, update)
+		second = Client(self.port)
+		second.request("POST", "/api/login", 200, {"nickname": "owner", "password": "planner-integration-123"})
+		day = "?from=2030-01-02&to=2030-01-02"
+		event = self.events(second, cid, day)["Review"]
+		self.assertEqual(event["planner"], {"revision": 1, "slots": [slot]})
+		self.assertEqual(event["scheduled"], [{"start": slot["start"], "end": slot["before"]}])
+		change["revision"] = 1
+		for bad in [dict(slot, minutes=46), dict(slot, start=None), dict(slot, start="bad date")]:
+			second.request("PATCH", EVENTS, 400, dict(update, events=[dict(change, slots=[bad])]))
+		change["slots"] = [dict(slot, start=None, fixed=False)]
+		second.request("PATCH", EVENTS, 204, update)
+		self.assertEqual(self.events(self.owner, cid, day), {})
+		self.assertEqual(self.events(self.owner, cid)["Review"]["planner"]["slots"], change["slots"])
+		second.request("DELETE", f"{EVENTS}/{eid}", 204)
+		self.assertEqual(self.events(self.owner, cid), {})
+
+	def test_personal_overrides(self):
+		cid = self.calendar()
+		self.grant(self.owner, cid, self.guest, "r")
+		self.execute(f"""
+			INSERT INTO events(calendar_id, name, finish_before) VALUES ({cid}, 'shared', '2030-01-02T11:00:00Z');
+			INSERT INTO events(calendar_id, name, base_restrictions) VALUES ({cid}, 'fixed', '{{"fixed":true}}');
+		""")
+		events = self.events(self.guest, cid)
+		slot = {"start": "2030-01-02T10:30:00.000Z", "minutes": 30, "fixed": False}
+		change = {"event_id": events["shared"]["event_id"], "version": 1, "revision": 0, "slots": [slot]}
+		update = {"user_id": self.guest.user_id, "events": [change]}
+		batch = [change, dict(change, event_id=events["fixed"]["event_id"])]
+		self.guest.request("PATCH", EVENTS, 403, dict(update, events=batch))
+		self.assertEqual(self.events(self.guest, cid), events)
+		slot["minutes"] = 31
+		self.guest.request("PATCH", EVENTS, 400, update)
+		slot["minutes"] = 30
+		self.guest.request("PATCH", EVENTS, 204, update)
+		self.assertEqual(self.events(self.guest, cid)["shared"]["scheduled"][0]["start"], slot["start"])
+		self.assertEqual(self.events(self.owner, cid)["shared"]["scheduled"], [])
 
 	def test_active_events_and_date_range(self):
 		cid = self.calendar()

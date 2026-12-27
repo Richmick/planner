@@ -9,7 +9,7 @@ namespace api::calendars
 		try
 		{
 			const auto rows = co_await drogon::app().getDbClient()->execSqlCoro(
-					"SELECT id, description FROM calendar_types ORDER BY id");
+					"SELECT id, description FROM calendar_types WHERE id <> '@tasks' ORDER BY id");
 			Json::Value sources(Json::arrayValue);
 			for (const auto& row: rows)
 			{

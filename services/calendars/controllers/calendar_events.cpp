@@ -49,7 +49,8 @@ namespace api::calendars
 					: "strftime('%Y-%m-%dT%H:%M:%fZ', e.start_after) AS start_after,"
 					  " strftime('%Y-%m-%dT%H:%M:%fZ', e.finish_before) AS finish_before, ";
 			sql += can_write;
-			sql += " AS can_delete,"
+			sql += " AS can_delete, o.global_transform, "
+					" CASE WHEN c.type_id = '@tasks' THEN e.external_id END AS client_id,"
 					" COALESCE(o.local_scheduled, e.global_scheduled) AS effective_scheduled,"
 					" o.confirmed, COALESCE(o.finished, e.finished, FALSE) AS is_finished,"
 					" COALESCE(o.success, FALSE) AS is_success,"
@@ -105,6 +106,9 @@ namespace api::calendars
 			for (const char* field: {"start_after", "finish_before"})
 				if (!row[field].isNull()) event[field] = row[field].as< std::string >();
 			event["scheduled"] = field_json(row, "effective_scheduled");
+			if (!row["client_id"].isNull()) event["client_id"] = row["client_id"].as< std::string >();
+			const auto transform = field_json(row, "global_transform");
+			if (transform.isObject() && transform.isMember("planner")) event["planner"] = transform["planner"];
 			event["confirmed"] = field_json(row, "confirmed");
 			event["finished"] = row["is_finished"].as< bool >();
 			event["success"] = row["is_success"].as< bool >();
