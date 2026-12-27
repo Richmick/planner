@@ -89,7 +89,7 @@ drogon::Task<> api::users::ctrl::profiles::get_one(api::request_t req,
 			api::response_callback callback, id_t id)
 {
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		req_res = co_await sql_client->execSqlCoro("SELECT nickname, email FROM profiles WHERE id = $1;", id);
@@ -130,7 +130,7 @@ drogon::Task<> api::users::ctrl::profiles::login(api::request_t req, api::respon
 	}
 
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		LOG_INFO << "User \"" << body->nickname << "\" trying to log in";
@@ -174,7 +174,7 @@ drogon::Task<> api::users::ctrl::profiles::create_one(api::request_t req, api::r
 	if (!pw_hash) co_return callback(resp.k400_unsupported_password);
 
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		LOG_INFO << "Trying to register user \"" << body->nickname << "\" with email " << body->email;

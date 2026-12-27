@@ -69,8 +69,8 @@ openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -da
 ```
 - with docker:
 ```shell
-docker compose up -d --build
-docker compose exec -w /app/.ssl planner openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes
+docker run --name planner-builder -it -w /app/ssl richmick/drogon-builder:v0 openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes
+docker cp planner-builder:/app/ssl ./.ssl
 exit
 ```
 

@@ -1,0 +1,32 @@
+#!/bin/sh
+
+psql -U $POSTGRES_USER $POSTGRES_DB <<-EOSQL
+
+CREATE ROLE "UsersService" WITH
+	LOGIN
+	PASSWORD '$PROFILES_PASSWORD'
+	NOSUPERUSER
+	NOCREATEDB
+	NOCREATEROLE
+	INHERIT
+	NOREPLICATION
+	NOBYPASSRLS
+	CONNECTION LIMIT -1;
+
+CREATE DATABASE profiles WITH
+	OWNER = "UsersService"
+	ENCODING = 'UTF8'
+	CONNECTION LIMIT = -1;
+
+\c profiles
+
+CREATE TABLE profiles (
+	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	nickname TEXT UNIQUE NOT NULL,
+	password TEXT NOT NULL,
+	email TEXT UNIQUE NOT NULL,
+	last_activity timestamp without time zone
+);
+ALTER TABLE IF EXISTS "public"."profiles" OWNER to "UsersService";
+
+EOSQL

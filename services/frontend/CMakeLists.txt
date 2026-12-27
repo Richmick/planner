@@ -52,17 +52,19 @@ drogon_create_views("${PROJECT_NAME}" "${CMAKE_CURRENT_SOURCE_DIR}/views" "${CMA
 
 # Dependencies copying
 
-add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
-	COMMAND "${CMAKE_COMMAND}"
-		"-DSOURCE=${PLANNER_CONFIG_DIRECTORY}/frontend.json"
-		"-DDESTINATION=${PLANNER_RUNTIME_LIB_DIRECTORY}/config/frontend.json"
-		-P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/copy_if_newer.cmake"
-	COMMAND "${CMAKE_COMMAND}" -E copy_directory
-		"${CMAKE_CURRENT_SOURCE_DIR}/static/"
-		"${PLANNER_RUNTIME_LIB_DIRECTORY}/static/"
-	COMMAND "${CMAKE_COMMAND}" -E make_directory
-		"${PLANNER_RUNTIME_LIB_DIRECTORY}/logs"
-)
+if (NOT PLANNER_SKIP_BUILD_COPIES)
+	add_custom_command(TARGET "${PROJECT_NAME}" POST_BUILD
+		COMMAND "${CMAKE_COMMAND}"
+			"-DSOURCE=${PLANNER_CONFIG_DIRECTORY}/frontend.json"
+			"-DDESTINATION=${PLANNER_RUNTIME_LIB_DIRECTORY}/config/frontend.json"
+			-P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/copy_if_newer.cmake"
+		COMMAND "${CMAKE_COMMAND}" -E copy_directory
+			"${CMAKE_CURRENT_SOURCE_DIR}/static/"
+			"${PLANNER_RUNTIME_LIB_DIRECTORY}/static/"
+		COMMAND "${CMAKE_COMMAND}" -E make_directory
+			"${PLANNER_RUNTIME_LIB_DIRECTORY}/logs"
+	)
+endif()
 
 # Install script
 

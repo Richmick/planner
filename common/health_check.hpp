@@ -6,7 +6,18 @@
 
 namespace api::plugins
 {
-	class health_check: public drogon::Plugin< health_check >, public drogon::HttpSimpleController< health_check, false >
+	class health_check;
+	class healthcheck_endpoint: public drogon::HttpSimpleController< healthcheck_endpoint, false >
+	{
+	public:
+		friend class api::plugins::health_check;
+
+		/// Fictive method (body inside initAndStart instead)
+		static void initPathRouting();
+		/// Api endpoint
+		void asyncHandleHttpRequest(const api::request_t& req, api::response_callback&& callback) override;
+	};
+	class health_check: public drogon::Plugin< health_check >
 	{
 	public:
 		/// Initialize service data (called when drogon::app().run())
@@ -14,9 +25,7 @@ namespace api::plugins
 		/// Exit handler
 		void shutdown() override;
 
-		/// Fictive method (body inside initAndStart instead)
-		static void initPathRouting();
-		/// Api endpoint
-		void asyncHandleHttpRequest(const api::request_t& req, api::response_callback&& callback) override;
+	private:
+		healthcheck_endpoint endpoint_;
 	};
 }

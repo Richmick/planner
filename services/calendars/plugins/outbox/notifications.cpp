@@ -1,7 +1,8 @@
 #include "notifications.hpp"
-#include "controllers/calendar_read_access.hpp"
 
+#include <cmath>
 #include <http_utils.hpp>
+#include "controllers/calendar_read_access.hpp"
 
 void api::calendars::outbox_relay::initAndStart(const Json::Value& config)
 {
