@@ -218,6 +218,14 @@ class PlannerTests(unittest.TestCase):
 		self.assertEqual(attempt[1]["token"], other["token"])
 		self.assertEqual(fcm.messages.get(timeout=16), attempt)
 		self.assertEqual(len(fcm.grants), 2)
+		# The retry confirms the dispatcher has logged the previous attempts.
+		log = (fcm.work / "notifier.log").read_text(encoding="utf-8", errors="replace")
+		for marker in ("FCM dispatcher started, endpoint=emulator", "FCM OAuth token obtained",
+				"FCM returned HTTP 401", "FCM accepted message", "UNREGISTERED",
+				"FCM returned HTTP 503", "FCM retry scheduled in 10s"):
+			self.assertTrue(marker in log, f"Missing Notifier diagnostic: {marker}")
+		for secret in (device["fid"], other["token"], first, second, "PRIVATE KEY", "assertion="):
+			self.assertFalse(secret in log, "Notifier logged private push data")
 		self.guest.request("PUT", path, 204, device)
 		self.guest.request("DELETE", path, 204, device)
 		self.owner.request("PUT", path, 204, device)

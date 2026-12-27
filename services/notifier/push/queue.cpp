@@ -50,9 +50,14 @@ namespace api::notifier
 				{
 					co_return co_await sender_.send(message);
 				}
+				catch (const drogon::HttpException& error)
+				{
+					LOG_WARN << "FCM send connection failed: " << error.what();
+					co_return result{delivery::retry};
+				}
 				catch (const std::exception&)
 				{
-					LOG_WARN << "OAuth or FCM request failed";
+					LOG_ERROR << "Unexpected FCM send failure";
 					co_return result{delivery::retry};
 				}
 			}
@@ -62,11 +67,14 @@ namespace api::notifier
 				const auto notification = row["notification_id"].as< std::int64_t >();
 				const auto device = row["device_id"].as< std::int64_t >();
 				const auto attempts = row["attempts"].as< int >();
+				const auto context = " notification=" + std::to_string(notification)
+						+ " device=" + std::to_string(device) + " attempt=" + std::to_string(attempts + 1);
 				const auto message = message_for(row);
 				const auto response = co_await deliver(message);
 				if (response.status == delivery::unregistered)
 				{
 					co_await db->execSqlCoro("DELETE FROM push_devices WHERE id = $1", device);
+					LOG_WARN << "FCM HTTP 404 UNREGISTERED, removed device" << context;
 				}
 				else if (response.status == delivery::retry && attempts < 7)
 				{
@@ -74,11 +82,18 @@ namespace api::notifier
 					const auto next = static_cast< std::int64_t >(std::time(nullptr)) + delay;
 					co_await db->execSqlCoro("UPDATE push_queue SET attempts = attempts + 1, next_attempt = $1"
 							" WHERE notification_id = $2 AND device_id = $3", next, notification, device);
+					LOG_WARN << "FCM retry scheduled in " << delay << "s" << context;
 				}
 				else
 				{
-					if (response.status != delivery::sent)
-						LOG_WARN << "Push delivery stopped for notification " << notification;
+					if (response.status == delivery::sent)
+					{
+						LOG_INFO << "FCM accepted message (HTTP 200)" << context;
+					}
+					else if (response.status == delivery::rejected)
+						LOG_WARN << "FCM rejected message (HTTP 400), dropping push" << context;
+					else
+						LOG_ERROR << "FCM retry limit reached, dropping push" << context;
 					co_await db->execSqlCoro("DELETE FROM push_queue WHERE notification_id = $1 AND device_id = $2",
 							notification, device);
 				}
@@ -108,7 +123,7 @@ namespace api::notifier
 				}
 				catch (const std::exception&)
 				{
-					LOG_ERROR << "Could not process push queue";
+					LOG_ERROR << "FCM queue processing failed, will check again on next tick";
 				}
 				self->running_.clear();
 			}
@@ -128,15 +143,39 @@ namespace api::notifier
 	void init_push()
 	{
 		const auto& config = drogon::app().getCustomConfig()["fcm"];
-		if (!config.get("enabled", false).asBool()) return;
+		if (!config.isNull() && !config.isObject())
+			throw std::runtime_error("custom_config.fcm must be an object");
+		if (!config.isMember("enabled"))
+		{
+			LOG_WARN << "FCM not configured: missing custom_config.fcm.enabled, inbox only";
+			return;
+		}
+		if (!config["enabled"].isBool())
+			throw std::runtime_error("custom_config.fcm.enabled must be a boolean");
+		if (!config["enabled"].asBool())
+		{
+			LOG_INFO << "FCM disabled (custom_config.fcm.enabled=false), inbox only";
+			return;
+		}
 
-		auto sender = std::make_shared< dispatcher >(config.get("emulator_port", 0).asInt());
+		const int port = config.get("emulator_port", 0).asInt();
+		auto sender = std::make_shared< dispatcher >(port);
 		init_tables(drogon::app().getDbClient());
 		browser["projectId"] = sender->project();
 		const auto& web = config["web"];
+		if (!web.isNull() && !web.isObject())
+			throw std::runtime_error("custom_config.fcm.web must be an object");
+		std::string missing;
 		for (const auto* key: {"apiKey", "messagingSenderId", "appId", "vapidKey"})
-			browser[key] = web.get(key, "").asString();
+		{
+			browser[key] = web[key].isString() ? web[key].asString() : "";
+			if (browser[key].asString().empty()) missing += std::string(" ") + key;
+		}
+		if (!missing.empty())
+			LOG_WARN << "FCM browser registration unavailable, missing custom_config.fcm.web fields:" << missing;
 
 		drogon::app().getLoop()->runEvery(1.0, [sender] { dispatcher::flush(sender); });
+		LOG_INFO << "FCM dispatcher started, endpoint=" << (port ? "emulator" : "Google")
+				<< " project=" << sender->project() << ", OAuth requested on first send";
 	}
 }

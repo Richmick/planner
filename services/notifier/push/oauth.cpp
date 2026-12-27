@@ -49,23 +49,24 @@ namespace api::notifier
 		std::ifstream input(path);
 		Json::Value account;
 		Json::CharReaderBuilder reader;
-		if (!input || !Json::parseFromStream(reader, input, &account, nullptr)
+		if (!input) throw std::runtime_error("FCM cannot open GOOGLE_APPLICATION_CREDENTIALS file");
+		if (!Json::parseFromStream(reader, input, &account, nullptr)
 				|| !account.isObject() || account["type"] != "service_account")
-			throw std::runtime_error("Invalid service account file");
+			throw std::runtime_error("FCM requires a service_account JSON file");
 
 		email_ = account["client_email"].asString();
 		project_ = account["project_id"].asString();
 		key_id_ = account["private_key_id"].asString();
 		if (email_.empty() || project_.empty() || project_.find_first_not_of(
 				"abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos)
-			throw std::runtime_error("Invalid service account project or email");
+			throw std::runtime_error("FCM service account has invalid project_id or client_email");
 
 		const auto pem = account["private_key"].asString();
 		std::unique_ptr< BIO, decltype(&BIO_free) > bio(BIO_new_mem_buf(pem.data(), static_cast< int >(pem.size())), BIO_free);
 		auto no_password = [](char*, int, int, void*) { return 0; };
 		if (bio) key_.reset(PEM_read_bio_PrivateKey(bio.get(), nullptr, no_password, nullptr));
 		if (!key_ || EVP_PKEY_base_id(key_.get()) != EVP_PKEY_RSA || EVP_PKEY_bits(key_.get()) < 2048)
-			throw std::runtime_error("Invalid service account RSA key");
+			throw std::runtime_error("FCM requires an RSA private_key of at least 2048 bits");
 
 		if (emulator_port && (!email_.ends_with(".invalid") || emulator_port < 1 || emulator_port > 65535))
 			throw std::runtime_error("The local emulator requires a test account");
@@ -104,14 +105,17 @@ namespace api::notifier
 		request->setContentTypeString("application/x-www-form-urlencoded");
 		request->setBody("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + assertion());
 		const auto response = co_await client_->sendRequestCoro(request, 10.0);
+		if (response->statusCode() != drogon::k200OK)
+			throw std::runtime_error("OAuth token endpoint returned HTTP " + std::to_string(response->statusCode()));
 		const auto& data = response->getJsonObject();
-		if (response->statusCode() != drogon::k200OK || !data || !data->isObject()
+		if (!data || !data->isObject()
 				|| !(*data)["access_token"].isString() || (*data)["access_token"].asString().empty()
 				|| !(*data)["expires_in"].isInt() || (*data)["expires_in"].asInt() <= 0)
-			throw std::runtime_error("OAuth token request failed");
+			throw std::runtime_error("Invalid OAuth token response (access_token or expires_in)");
 
 		token_ = (*data)["access_token"].asString();
 		expires_ = now + seconds((*data)["expires_in"].asInt()) - minutes(1);
+		LOG_INFO << "FCM OAuth token obtained, expires_in=" << (*data)["expires_in"].asInt() << "s";
 		co_return token_;
 	}
 }

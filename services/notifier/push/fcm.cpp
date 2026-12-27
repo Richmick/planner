@@ -44,7 +44,21 @@ namespace api::notifier
 		body["message"] = message;
 		for (int attempt = 0; attempt < 2; ++attempt)
 		{
-			const auto token = co_await account_.access_token(attempt != 0);
+			std::string token;
+			try
+			{
+				token = co_await account_.access_token(attempt != 0);
+			}
+			catch (const drogon::HttpException& error)
+			{
+				LOG_WARN << "FCM OAuth connection failed: " << error.what();
+				co_return result{delivery::retry};
+			}
+			catch (const std::runtime_error& error)
+			{
+				LOG_WARN << "FCM OAuth failed: " << error.what();
+				co_return result{delivery::retry};
+			}
 			auto request = drogon::HttpRequest::newHttpJsonRequest(body);
 			request->setMethod(drogon::Post);
 			request->setPath("/v1/projects/" + project() + "/messages:send");
@@ -54,11 +68,15 @@ namespace api::notifier
 			const auto response = co_await client_->sendRequestCoro(request, 10.0);
 			const int code = response->statusCode();
 			if (code == 200) co_return result{delivery::sent};
-			if (code == 401 && attempt == 0) continue;
+			if (code == 401 && attempt == 0)
+			{
+				LOG_WARN << "FCM returned HTTP 401, refreshing OAuth token and retrying once";
+				continue;
+			}
 			if (code == 404 && unregistered(response)) co_return result{delivery::unregistered};
 
-			LOG_WARN << "FCM returned HTTP " << code;
 			if (code == 400) co_return result{delivery::rejected};
+			LOG_WARN << "FCM returned HTTP " << code;
 			co_return result{delivery::retry, retry_after(response)};
 		}
 		co_return result{delivery::retry};

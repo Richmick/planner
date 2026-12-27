@@ -53,6 +53,27 @@ Build Notifier with OpenSSL and a TLS-enabled Drogon installation.
    receive a notification. With the calendar open in the foreground, the inbox refreshes.
    In the background, clicking the system notification opens the inbox.
 
+### Checking delivery
+
+Run Notifier with the default `INFO` level and follow its stdout. In PowerShell,
+use `Select-String 'FCM|OAuth'` on the output to filter the messages.
+
+| Log entry | Meaning |
+| --- | --- |
+| `FCM disabled` or `FCM not configured` | Only the inbox is active. Check `custom_config.fcm.enabled` in the file passed to Notifier. |
+| `Notifier failed` | If push is enabled, verify that the process can read the service account file named by `GOOGLE_APPLICATION_CREDENTIALS`. |
+| `FCM browser registration unavailable` | Fill in the listed web settings. Existing device registrations can still receive pushes. |
+| `FCM dispatcher started` | Local initialization succeeded. Check the project and endpoint. OAuth runs when the first push is sent. |
+| `FCM skipped` | The inbox entry was saved but the recipient has no registered devices. |
+| `FCM queued` | Follow the same `notification=` number through the per-device attempts. |
+| `FCM OAuth token obtained` | Authentication succeeded. Later sends can reuse the token. |
+| `FCM accepted message` | FCM accepted the request. Display on the device is still unconfirmed. |
+| `FCM retry scheduled` | Check the preceding OAuth or FCM error and the delay before the next attempt. |
+| `UNREGISTERED` or `dropping push` | Delivery to this device ended. The inbox entry remains available. |
+
+The numeric `device=` field is a local database ID. Keep credentials, tokens
+and installation IDs out of logs and bug reports.
+
 ### Device API
 
 The gateway supplies the user ID. `GET /api/notifier/config` returns the public web

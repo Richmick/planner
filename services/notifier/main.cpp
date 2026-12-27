@@ -1,7 +1,11 @@
 #include "controllers/inbox.hpp"
 
+#include <cstdio>
+
 int main(int argc, const char* const* argv)
 {
+	// Keep diagnostics visible when stdout is redirected to a file or pipe.
+	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	if (argc > 2)
 	{
 		LOG_FATAL << "Expected planner-notifier [config]";

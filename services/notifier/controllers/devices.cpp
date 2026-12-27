@@ -16,7 +16,10 @@ namespace api::notifier
 		const auto user = header_id(request->getHeader("user-id"));
 		if (!user) co_return callback(response::new_401_unauthorized());
 		if (!push_enabled())
+		{
+			LOG_WARN << "FCM device request rejected: push disabled";
 			co_return callback(response::new_error(drogon::k503ServiceUnavailable, "PUSH_DISABLED", "FCM is disabled"));
+		}
 
 		const auto& body = request->getJsonObject();
 		if (!body || !body->isObject() || body->isMember("token") == body->isMember("fid"))
@@ -36,7 +39,9 @@ namespace api::notifier
 		{
 			if (request->method() == drogon::Delete)
 			{
-				co_await db->execSqlCoro("DELETE FROM push_devices WHERE user_id = $1 AND target = $2", user, target);
+				const auto removed = co_await db->execSqlCoro(
+						"DELETE FROM push_devices WHERE user_id = $1 AND target = $2", user, target);
+				LOG_INFO << "FCM device registrations removed=" << removed.affectedRows();
 			}
 			else
 			{
@@ -45,12 +50,17 @@ namespace api::notifier
 						" ON CONFLICT (target) DO UPDATE SET target_type = excluded.target_type"
 						" WHERE push_devices.user_id = excluded.user_id RETURNING id", user, target, type);
 				if (registered.empty())
+				{
+					LOG_WARN << "FCM device registration conflict (HTTP 409)";
 					co_return callback(response::new_error(drogon::k409Conflict, "DEVICE_IN_USE", "Device already registered"));
+				}
+				LOG_INFO << "FCM registered device=" << registered.front()["id"].as< std::int64_t >();
 			}
 			co_return callback(response::new_response());
 		}
 		catch (const drogon::orm::DrogonDbException&)
 		{
+			LOG_ERROR << "FCM device database update failed";
 			co_return callback(response::new_error(code::k500_internal, "DB_ERROR", "Could not update device"));
 		}
 	}

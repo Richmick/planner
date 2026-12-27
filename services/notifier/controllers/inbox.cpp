@@ -105,11 +105,21 @@ namespace api::notifier
 						" VALUES ($1, $2, 'access-request', $3, $4, $5) RETURNING id",
 						recipient, calendar, body["user_id"].asInt64(), body["access"].asString(), utc_now());
 			}
-			if (push_enabled() && !inserted.empty())
-				co_await tx->execSqlCoro("INSERT INTO push_queue (notification_id, device_id)"
+			const bool enqueue = push_enabled() && !inserted.empty();
+			size_t devices = 0;
+			if (enqueue)
+			{
+				const auto queued = co_await tx->execSqlCoro("INSERT INTO push_queue (notification_id, device_id)"
 						" SELECT $1, id FROM push_devices WHERE user_id = $2",
 						inserted.front()["id"].as< std::int64_t >(), recipient);
+				devices = queued.affectedRows();
+			}
 			co_await coro::commit(std::move(tx));
+			if (enqueue)
+			{
+				LOG_INFO << (devices ? "FCM queued" : "FCM skipped, no registered devices")
+						<< " notification=" << inserted.front()["id"].as< std::int64_t >() << " devices=" << devices;
+			}
 			co_return callback(response::new_response(drogon::k202Accepted));
 		}
 		catch (const drogon::orm::DrogonDbException& error)
@@ -118,6 +128,7 @@ namespace api::notifier
 		}
 		catch (const std::exception&)
 		{
+			LOG_ERROR << "Could not commit notification and push queue entries";
 			co_return callback(response::new_error(code::k500_internal, "DB_ERROR", "Could not store notification"));
 		}
 	}
