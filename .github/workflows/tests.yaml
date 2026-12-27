@@ -7,14 +7,12 @@ on:
 
 jobs:
   build:
-    name: build services
+    name: Build services
     runs-on: ubuntu-latest
     container:
       image: richmick/drogon-builder:v0
     steps:
       - uses: actions/checkout@v7
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y libsodium-dev clang pkg-config
       - name: Build all targets
         working-directory: ${{ github.workspace }}
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ && cmake --build build/ --parallel --target all
@@ -27,7 +25,7 @@ jobs:
           retention-days: 7
           overwrite: true
   unit_test:
-    name: Calendar and frontend unit tests
+    name: Unit tests
     runs-on: ubuntu-latest
     container:
       image: richmick/drogon-builder:v0
