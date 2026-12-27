@@ -78,7 +78,7 @@ namespace api::calendars::ruz
 		coro::detached_task drain_queue();
 		coro::task< std::vector< schedule_entry > > fetch_period(std::int64_t group_id, date_range range);
 		coro::task< std::shared_ptr< Json::Value > > fetch(api::request_t req, std::size_t attempts = 2);
-		coro::task< std::vector< schedule_entry > > fetch_week(std::int64_t group_id, std::chrono::local_days monday);
+		coro::task< std::vector< schedule_entry > > fetch_week(std::int64_t group_id, date_range range);
 
 		std::vector< schedule_entry > parse_week(const Json::Value& payload, date_range range);
 

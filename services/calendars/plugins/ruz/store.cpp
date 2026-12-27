@@ -9,7 +9,7 @@ namespace api::calendars::ruz
 				const schedule_entry& entry, bool postgresql);
 	std::string read_legacy_key(const std::string& text);
 	coro::task<> reconcile_ids(drogon::orm::Transaction& transaction, calendar target,
-				std::chrono::local_days monday, const std::set< std::string >& incoming, bool postgresql);
+				date_range range, const std::set< std::string >& incoming);
 }
 
 coro::task<> api::calendars::ruz::upsert(drogon::orm::Transaction& transaction, calendar target,
@@ -47,12 +47,12 @@ std::string api::calendars::ruz::read_legacy_key(const std::string& text)
 }
 
 coro::task<> api::calendars::ruz::reconcile_ids(drogon::orm::Transaction& transaction, calendar target,
-			std::chrono::local_days monday, const std::set< std::string >& incoming, bool postgresql)
+			date_range range, const std::set< std::string >& incoming)
 {
 	const auto rows = co_await transaction.execSqlCoro(
 				"SELECT id, external_id, source_data FROM events WHERE calendar_id = $1 AND external_id IS NOT NULL "
 				"AND (source_data->>'date') >= $2 AND (source_data->>'date') < $3 ORDER BY id",
-				target.id, format_date(monday), format_date(monday + std::chrono::days{7}));
+				target.id, format_date(range.from), format_date(range.to));
 	std::set< std::string > existing;
 	for (const auto& row: rows)
 		existing.insert(row["external_id"].as< std::string >());
@@ -90,7 +90,7 @@ coro::task< bool > api::calendars::ruz::poller::persist(calendar target,
 			std::shared_ptr< drogon::orm::Transaction > transaction = co_await database->newTransactionCoro();
 			try
 			{
-				co_await reconcile_ids(*transaction, target, range.from, incoming, postgresql);
+				co_await reconcile_ids(*transaction, target, range, incoming);
 				for (const schedule_entry& entry: entries)
 				{
 					co_await upsert(*transaction, target, entry, postgresql);

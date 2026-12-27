@@ -23,13 +23,13 @@ void api::calendars::ruz::poller::initAndStart(const Json::Value& cfg)
 		sync_on_startup = sync_cfg.get("on_startup", true).as< bool >();
 		sync_all_days_before_ = std::chrono::days{sync_cfg.get("days_before", 1).as< std::chrono::days::rep >()};
 		sync_all_days_after_ = std::chrono::days{sync_cfg.get("days_after", 7).as< std::chrono::days::rep >()};
-		const Json::Value& static_sync_points = cfg["static"];
-		const Json::Value& pre_lesson_sync_points = cfg["pre_lesson"];
+		const Json::Value& static_sync_points = sync_cfg["static"];
+		const Json::Value& pre_lesson_sync_points = sync_cfg["pre_lesson"];
 		if (!static_sync_points.isNull())
 		{
-			if (!static_sync_points.isObject())
+			if (!static_sync_points.isArray())
 			{
-				throw std::invalid_argument("sync.static configuration must be an object (or null)");
+				throw std::invalid_argument("sync.static must be an array of hours");
 			}
 			for (const Json::Value& value: static_sync_points)
 			{
@@ -41,9 +41,9 @@ void api::calendars::ruz::poller::initAndStart(const Json::Value& cfg)
 		}
 		if (!pre_lesson_sync_points.isNull())
 		{
-			if (!pre_lesson_sync_points.isObject())
+			if (!pre_lesson_sync_points.isArray())
 			{
-				throw std::invalid_argument("sync.pre_lesson configuration must be an object (or null)");
+				throw std::invalid_argument("sync.pre_lesson must be an array of offsets");
 			}
 			for (const Json::Value& value: pre_lesson_sync_points)
 			{
