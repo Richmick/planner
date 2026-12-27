@@ -8,7 +8,7 @@ void api::plugins::health_check::initAndStart(const Json::Value& cfg)
 		std::exit(2);
 	}
 	Json::String url = cfg.get("url", Json::Value::nullSingleton()).asString();
-	PATH_ADD(url, drogon::Get);
+	endpoint_.PATH_ADD(url, drogon::Get);
 	LOG_INFO << "Health check binded to " << url << ". Listening...";
 }
 void api::plugins::health_check::shutdown()
@@ -16,9 +16,9 @@ void api::plugins::health_check::shutdown()
 	LOG_INFO << "Health check shutdown";
 }
 
-void api::plugins::health_check::initPathRouting()
+void api::plugins::healthcheck_endpoint::initPathRouting()
 {}
-void api::plugins::health_check::asyncHandleHttpRequest(const api::request_t& req, api::response_callback&& callback)
+void api::plugins::healthcheck_endpoint::asyncHandleHttpRequest(const api::request_t& req, api::response_callback&& callback)
 {
 	api::response_t resp = api::response::new_response(code::k200_ok);
 	if (req->getOptionalParameter< std::string >("load"))

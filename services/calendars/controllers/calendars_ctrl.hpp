@@ -22,6 +22,7 @@ namespace api::calendars
 		drogon::Task<> get_calendars(api::request_t request, api::response_callback callback);
 		drogon::Task<> create_calendar(api::request_t request, api::response_callback callback);
 		drogon::Task<> get_events(api::request_t request, api::response_callback callback);
+		drogon::Task<> delete_event(api::request_t request, api::response_callback callback, std::string event_id);
 		drogon::Task<> get_active_events(api::request_t request, api::response_callback callback);
 		drogon::Task<> get_calendar(api::request_t request, api::response_callback callback, std::string calendar_id);
 		drogon::Task<> grant_calendar_access(api::request_t request, api::response_callback callback,

@@ -63,4 +63,6 @@ Use `POST /api/calendars/calendars` with `{"name": "GROUP_NAME"}` to subscribe t
 
 ## Outbox
 
-Changes to imported lessons add entries to `outbox_events`. Set `url` in the `api::calendars::outbox_relay` plugin settings to enable delivery. The relay sends a JSON object with `id` and `payload` to that endpoint with POST. It checks the queue on startup and every `retry_minutes` minutes, and removes an entry after a successful response. A consumer can use `id` to deduplicate retries. With no URL, entries stay in the database.
+Changes to imported lessons add entries to `outbox_events`. Configure `notifier.host` and `notifier.endpoint` under `api::calendars::outbox_relay`. The relay checks the queue on startup and every `retry_minutes` minutes.
+
+The relay selects subscribers with read access at delivery time. It posts the payload once per recipient with the `recipient-id` and `idempotency-key` headers. [Notifier](../notifier/README.md) deduplicates retries per recipient. The relay removes the row after all recipients have acknowledged it or if there are no eligible subscribers.

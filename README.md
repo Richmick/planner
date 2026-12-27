@@ -69,8 +69,8 @@ openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -da
 ```
 - with docker:
 ```shell
-docker compose up -d --build
-docker compose exec -w /app/.ssl planner openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes
+docker run --name planner-builder -it -w /app/ssl richmick/drogon-builder:v0 openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes
+docker cp planner-builder:/app/ssl ./.ssl
 exit
 ```
 
@@ -89,8 +89,31 @@ cmake ..
 ```
 Build from `./build`:
 ```shell
-cmake --build . --parallel --target build-all
+cmake --build . --config Release --parallel --target build-all
 ```
+
+### Integration tests
+Run the suite from the build directory with Python 3.8+ and SQLite 3.38+ installed.
+On Windows, run the following command from the configured build directory to
+build all six services and run the SQLite suite in the same configuration.
+
+```shell
+cmake --build . --config Release --target check-integration-sqlite
+```
+
+To run all configured integration tests after building the services, use the same configuration.
+
+```shell
+ctest -C Release -L integration --output-on-failure
+```
+
+The tests start all six services on local ports with temporary databases.
+A local proxy simulates failed deliveries and lost acknowledgements from [Notifier](services/notifier/README.md).
+
+Configure CMake with `-DPLANNER_TEST_POSTGRESQL=ON` to also run the suite against
+PostgreSQL for Calendars and Notifier. This requires Drogon with both database drivers and
+PostgreSQL 18+ tools (`initdb`, `pg_ctl`, `psql`) on `PATH`. Run as a non-root
+user so `initdb` can create the temporary cluster.
 
 ### Docker
 To start docker session inside `/app/build` (use same build sequence inside):

@@ -16,6 +16,8 @@ namespace api
 	static constexpr inline throwing_tag_t throwing_tag;
 
 	using float_seconds = std::chrono::duration< double, std::ratio< 1 > >;
+	using float_minutes = std::chrono::duration< double, std::ratio< 60 > >;
+	using float_hours = std::chrono::duration< double, std::ratio< 3600 > >;
 	namespace code
 	{
 		using type = drogon::HttpStatusCode;
@@ -28,15 +30,19 @@ namespace api
 		static constexpr inline type k402_payment_required = type::k402PaymentRequired;
 		static constexpr inline type k403_forbidden = type::k403Forbidden;
 		static constexpr inline type k404_not_found = type::k404NotFound;
+		static constexpr inline type k408_timeout = type::k408RequestTimeout;
 		static constexpr inline type k419_auth_timeout = static_cast<type>(419);
 		static constexpr inline type k421_misdirected_request = type::k421MisdirectedRequest;
+		static constexpr inline type k429_too_many_requests = type::k429TooManyRequests;
 
 		static constexpr inline type k500_internal = type::k500InternalServerError;
 		static constexpr inline type k502_bad_gateway = type::k502BadGateway;
 		static constexpr inline type k504_timeout = type::k504GatewayTimeout;
 		static constexpr inline bool ok(type c){ return (c >= 200) && (c < 300); }
+		static constexpr inline bool internal(type c){ return (c >= 500); }
 	};
 	using code_t = code::type;
+	using content = drogon::ContentType;
 
 	namespace response
 	{

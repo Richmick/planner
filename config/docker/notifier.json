@@ -1,0 +1,58 @@
+{
+	"listeners":
+	[
+		{
+			"address": "0.0.0.0",
+			"port": 5704
+		}
+	],
+	"db_clients":
+	[
+		{
+			"name": "default",
+			"rdbms": "postgresql",
+			"host": "postgres",
+			"port": 5432,
+			"dbname": "notifications",
+			"user": "NotifierService",
+			"passwd": "<-notifications-pw->",
+			"client_encoding": "UTF8",
+			"number_of_connections": 1,
+			"timeout": 10.0
+		}
+	],
+	"app":
+	{
+		"number_of_threads": 2,
+		"client_max_body_size": "1M",
+		"log":
+		{
+			"log_level": "INFO"
+		}
+	},
+	"custom_config":
+	{
+		"fcm":
+		{
+			"enabled": false,
+			"web":
+			{
+				"apiKey": "",
+				"appId": "",
+				"messagingSenderId": "",
+				"vapidKey": ""
+			}
+		}
+	},
+	"plugins":
+	[
+		{
+			"name": "api::plugins::health_check",
+			"dependencies": [],
+			"config":
+			{
+				"url": "/api/notifier/status"
+			}
+		}
+	]
+}

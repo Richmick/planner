@@ -10,7 +10,6 @@ void api::users::ctrl::profiles::initPathRouting()
 	ADD_METHOD_TO(profiles::get_one,"/api/users/{1}", drogon::Get, drogon::Options);
 	//ADD_METHOD_TO(profiles::update_one,"/api/users/{1}", drogon::Put, drogon::Options);
 	//ADD_METHOD_TO(profiles::delete_one,"/api/users/{1}", drogon::Delete, drogon::Options);
-	//ADD_METHOD_TO(profiles::subscribe, "/api/users/{1}/subscribe", drogon::Post, drogon::Options);
 
 	ADD_METHOD_TO(profiles::login, "/api/login", drogon::Post, drogon::Options);
 	ADD_METHOD_TO(profiles::create_one,"/api/auth/logup", drogon::Post, drogon::Options);
@@ -81,9 +80,8 @@ void api::users::ctrl::profiles::init(throwing_tag_t)
 		}
 	}
 
-	if (rtoken_cookie.empty()) used_key_ = -1;
-	drogon::nosql::RedisClientPtr redisClient = drogon::app().getRedisClient();
-	if (!redisClient) used_key_ = -1;
+	if (rtoken_cookie.empty() || used_key_ < 0 || !drogon::app().getRedisClient())
+		used_key_ = -1;
 	LOG_INFO << "Profiles custom config parsing finished: rtoken support " << (used_key_ == -1 ? "disabled" : "enabled");
 }
 
@@ -91,7 +89,7 @@ drogon::Task<> api::users::ctrl::profiles::get_one(api::request_t req,
 			api::response_callback callback, id_t id)
 {
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		req_res = co_await sql_client->execSqlCoro("SELECT nickname, email FROM profiles WHERE id = $1;", id);
@@ -132,7 +130,7 @@ drogon::Task<> api::users::ctrl::profiles::login(api::request_t req, api::respon
 	}
 
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		LOG_INFO << "User \"" << body->nickname << "\" trying to log in";
@@ -176,7 +174,7 @@ drogon::Task<> api::users::ctrl::profiles::create_one(api::request_t req, api::r
 	if (!pw_hash) co_return callback(resp.k400_unsupported_password);
 
 	drogon::orm::DbClientPtr sql_client = drogon::app().getDbClient();
-	drogon::orm::Result req_res;
+	drogon::orm::Result req_res{nullptr};
 	try
 	{
 		LOG_INFO << "Trying to register user \"" << body->nickname << "\" with email " << body->email;

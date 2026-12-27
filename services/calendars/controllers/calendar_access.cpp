@@ -1,6 +1,6 @@
 #include "calendars_ctrl.hpp"
 
-#include "database_utils.hpp"
+#include <coro.hpp>
 
 namespace api::calendars
 {
@@ -10,8 +10,8 @@ namespace api::calendars
 		enum class grant_result { not_found, forbidden, granted };
 
 		constexpr std::string_view access_query =
-				" FROM calendars c LEFT JOIN calendar_access a ON a.calendar_id = c.id AND a.user_id = ?"
-				" WHERE c.id = ?";
+				" FROM calendars c LEFT JOIN calendar_access a ON a.calendar_id = c.id AND a.user_id = $1"
+				" WHERE c.id = $2";
 
 		access_level level(std::string_view access)
 		{
@@ -32,18 +32,18 @@ namespace api::calendars
 			using drogon::orm::TransactionType;
 			const auto database = drogon::app().getDbClient();
 			const bool postgresql = database->type() == drogon::orm::ClientType::PostgreSQL;
-			const auto calendar_query = db::query(postgresql
-						? "SELECT visibility, owner_id FROM calendars WHERE id = ? FOR UPDATE"
-						: "SELECT visibility, owner_id FROM calendars WHERE id = ?", postgresql);
-			const auto actor_query = db::query(postgresql
-						? "SELECT access FROM calendar_access WHERE calendar_id = ? AND user_id = ? FOR SHARE"
-						: "SELECT access FROM calendar_access WHERE calendar_id = ? AND user_id = ?", postgresql);
-			const auto grant_query = db::query(
-					"INSERT INTO calendar_access (calendar_id, user_id, access) VALUES (?, ?, ?)"
-					" ON CONFLICT (calendar_id, user_id) DO UPDATE SET access = excluded.access", postgresql);
-			const auto subscribe_query = db::query(
-					"INSERT INTO subscriptions (calendar_id, user_id) VALUES (?, ?)"
-					" ON CONFLICT (user_id, calendar_id) DO NOTHING", postgresql);
+			const auto calendar_query = postgresql
+						? "SELECT visibility, owner_id FROM calendars WHERE id = $1 FOR UPDATE"
+						: "SELECT visibility, owner_id FROM calendars WHERE id = $1";
+			const auto actor_query = postgresql
+						? "SELECT access FROM calendar_access WHERE calendar_id = $1 AND user_id = $2 FOR SHARE"
+						: "SELECT access FROM calendar_access WHERE calendar_id = $1 AND user_id = $2";
+			const auto grant_query =
+					"INSERT INTO calendar_access (calendar_id, user_id, access) VALUES ($1, $2, $3)"
+					" ON CONFLICT (calendar_id, user_id) DO UPDATE SET access = excluded.access";
+			const auto subscribe_query =
+					"INSERT INTO subscriptions (calendar_id, user_id) VALUES ($1, $2)"
+					" ON CONFLICT (user_id, calendar_id) DO NOTHING";
 
 			auto transaction = co_await database->newTransactionCoro(
 					postgresql ? TransactionType::Deferred : TransactionType::Immediate);
@@ -70,7 +70,7 @@ namespace api::calendars
 				transaction->rollback();
 				throw;
 			}
-			co_await db::commit(transaction);
+			co_await coro::commit(std::move(transaction));
 			co_return grant_result::granted;
 		}
 	}
@@ -92,7 +92,7 @@ namespace api::calendars
 			sql += calendar_created_at_sql(postgresql);
 			sql += " AS created_at";
 			sql += access_query;
-			const auto rows = co_await database->execSqlCoro(db::query(sql, postgresql), user_id, id);
+			const auto rows = co_await database->execSqlCoro(sql, user_id, id);
 			if (rows.empty()) co_return callback(resp.k404_not_found);
 			const auto calendar = rows.front();
 			const std::string visibility = calendar["visibility"].as< std::string >();
@@ -158,13 +158,14 @@ namespace api::calendars
 		const access_level requested = level(access);
 		if (requested == access_level::none) co_return callback(resp.k400_invalid_access);
 
+		std::int64_t owner_id;
 		try
 		{
 			const auto database = drogon::app().getDbClient();
 			const bool postgresql = database->type() == drogon::orm::ClientType::PostgreSQL;
 			std::string sql = "SELECT c.visibility, c.owner_id, a.access";
 			sql += access_query;
-			const auto rows = co_await database->execSqlCoro(db::query(sql, postgresql), user_id, calendar_id);
+			const auto rows = co_await database->execSqlCoro(sql, user_id, calendar_id);
 			if (rows.empty()) co_return callback(resp.k404_not_found);
 			const auto calendar = rows.front();
 			const std::string visibility = calendar["visibility"].as< std::string >();
@@ -173,11 +174,12 @@ namespace api::calendars
 			if (visibility != "protected") co_return callback(resp.k403_forbidden);
 			if (owner || level(calendar["access"].as< std::string >()) >= requested)
 				co_return callback(resp.k409_access_already_granted);
+			owner_id = calendar["owner_id"].as< std::int64_t >();
 		}
 		catch (const drogon::orm::DrogonDbException& error)
 		{
 			co_return callback(database_error(error));
 		}
-		co_return callback(co_await notifier.send_access_request(calendar_id, user_id, access));
+		co_return callback(co_await notifier.send_access_request(calendar_id, user_id, owner_id, access));
 	}
 }
