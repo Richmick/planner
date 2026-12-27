@@ -78,7 +78,7 @@
 				{
 					"frontend":
 					{
-						"address": "http://planner-frontend-1:5700",
+						"address": "http://frontend:5700",
 						"route": "ip-hash",
 						"connection_factor": 1
 					},

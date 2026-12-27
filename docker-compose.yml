@@ -24,8 +24,17 @@ services:
 
   redis:
     image: "redis:8.12-alpine"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - "redis-data:/data"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   gateway:
+    depends_on: [frontend, users, calendars, scheduler, notifier]
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -50,6 +59,11 @@ services:
       - "./services/frontend/static/:/app/lib/planner/static/"
 
   users:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -58,8 +72,14 @@ services:
     user: "appservice"
     volumes:
       - "./config/docker/users.json:/app/lib/planner/config/users.json"
+      - "users-keys:/app/lib/planner/sha"
 
   calendars:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      notifier:
+        condition: service_started
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -100,3 +120,10 @@ services:
       - "./config/docker/notifier.json:/app/lib/planner/config/notifier.json"
 volumes:
   calendars-postgres:
+  redis-data:
+  users-keys:
+
+networks:
+  default:
+    # The internal HTTP listeners bind to 0.0.0.0.
+    enable_ipv6: false

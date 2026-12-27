@@ -73,7 +73,7 @@
 					"days_after": 7
 				},
 				"min_request_interval_seconds": 1,
-				"request_timeout_seconds": 10,
+				"request_timeout_seconds": 5,
 				"retry_interval_seconds": 30
 			}
 		},
