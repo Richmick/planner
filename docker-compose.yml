@@ -10,20 +10,31 @@ services:
       NOTIFICATIONS_PASSWORD: <-notifications-pw->
       TZ: UTC
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U UsersService -d profiles"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
       interval: 5s
       timeout: 5s
       retries: 20
     volumes:
       - "calendars-postgres:/var/lib/postgresql"
-      - "./services/users/sql/init.sh:/docker-entrypoint-initdb.d/profiles_init.sh:rx"
-      - "./services/calendars/sql/init.sh:/docker-entrypoint-initdb.d/calendars_init.sh:rx"
-      - "./services/notifier/sql/init.sh:/docker-entrypoint-initdb.d/notifier_init.sh:rx"
+      - "./services/users/sql/init.sh:/docker-entrypoint-initdb.d/profiles_init.sh:ro"
+      - "./services/calendars/sql/init.sh:/docker-entrypoint-initdb.d/calendars_init.sh:ro"
+      - "./services/calendars/sql/schema.sql:/schemas/calendars.sql:ro"
+      - "./services/notifier/sql/init.sh:/docker-entrypoint-initdb.d/notifier_init.sh:ro"
+      - "./services/notifier/sql/schema.sql:/schemas/notifications.sql:ro"
 
   redis:
     image: "redis:8.12-alpine"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - "redis-data:/data"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   gateway:
+    depends_on: [frontend, users, calendars, scheduler, notifier]
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -48,6 +59,11 @@ services:
       - "./services/frontend/static/:/app/lib/planner/static/"
 
   users:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -56,8 +72,14 @@ services:
     user: "appservice"
     volumes:
       - "./config/docker/users.json:/app/lib/planner/config/users.json"
+      - "users-keys:/app/lib/planner/sha"
 
   calendars:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      notifier:
+        condition: service_started
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -83,6 +105,9 @@ services:
       - "./config/docker/scheduler.json:/app/lib/planner/config/scheduler.json"
 
   notifier:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: "."
       dockerfile: "./docker/Dockerfile"
@@ -95,3 +120,10 @@ services:
       - "./config/docker/notifier.json:/app/lib/planner/config/notifier.json"
 volumes:
   calendars-postgres:
+  redis-data:
+  users-keys:
+
+networks:
+  default:
+    # The internal HTTP listeners bind to 0.0.0.0.
+    enable_ipv6: false

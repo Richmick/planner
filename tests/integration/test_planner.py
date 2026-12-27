@@ -230,6 +230,16 @@ class PlannerTests(unittest.TestCase):
 		self.guest.request("DELETE", path, 204, device)
 		self.owner.request("PUT", path, 204, device)
 
+	def test_ruz_subscription(self):
+		result = self.owner.request("POST", CALENDARS, 201, {"source_type": "ruz", "name": "Test/101"})
+		cid = result["calendar_id"]
+		self.assertEqual(result["external_id"], "101")
+		change = self.notifier.deliveries.get(timeout=5)
+		self.assertEqual(change["payload"]["calendar_id"], cid)
+		self.assertEqual(change["payload"]["change"], "insert")
+		self.assertEqual(set(self.events(self.owner, cid)), {"Lecture"})
+		self.assertEqual(self.inbox(self.owner, cid)[0]["event_id"], change["payload"]["event_id"])
+
 	def test_outbox_retry(self):
 		cid = self.calendar()
 		self.notifier.delivery_status = 503

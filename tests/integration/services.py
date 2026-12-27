@@ -7,11 +7,13 @@ import subprocess
 import threading
 import time
 from contextlib import ExitStack, contextmanager
+from datetime import date, timedelta
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
 
 from database import HOST, ROOT, create_users_db, free_port
 from firebase import OPENSSL, configure_firebase
@@ -61,6 +63,29 @@ class Client:
 
 
 class NotifierProxy(BaseHTTPRequestHandler):
+	def do_GET(self):
+		url = urlsplit(self.path)
+		params = parse_qs(url.query)
+		if url.path == "/api/v1/ruz/search/groups":
+			groups = [{"name": "Test/101", "id": 101}] if params.get("q") == ["Test/101"] else []
+			body = {"groups": groups}
+		elif url.path == "/api/v1/ruz/scheduler/101":
+			start = date.fromisoformat(params["date"][0])
+			body = {"days": [
+				{"date": (start + timedelta(days=offset)).isoformat(), "lessons": [
+					{"id": 42, "subject": name, "time_start": "09:00", "time_end": "10:30"}
+				]} for offset, name in enumerate(("Lecture", "Outside range"))
+			]}
+		else:
+			self.send_error(404)
+			return
+		data = json.dumps(body).encode()
+		self.send_response(200)
+		self.send_header("Content-Type", "application/json")
+		self.send_header("Content-Length", str(len(data)))
+		self.end_headers()
+		self.wfile.write(data)
+
 	def do_POST(self):
 		body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
 		headers = {"recipient-id": self.headers["recipient-id"]}
@@ -170,8 +195,7 @@ def planner(binaries, database):
 
 		inbox = config("notifier")
 		if db["rdbms"] == "postgresql":
-			execute("CREATE DATABASE notifier;")
-			inbox["db_clients"] = [dict(db, dbname="notifier", name="default", number_of_connections=1)]
+			inbox["db_clients"] = [dict(db, dbname="notifications", name="default", number_of_connections=1)]
 		else:
 			inbox["db_clients"][0]["filename"] = "notifier.sqlite"
 		inbox["custom_config"]["fcm"]["enabled"] = False
@@ -188,7 +212,8 @@ def planner(binaries, database):
 		plugins = {p["name"]: p["config"] for p in calendars["plugins"]}
 		poller = plugins["api::calendars::ruz::poller"]
 		poller["host"] = proxy_url
-		poller["sync"]["on_startup"] = False
+		poller["sync"].update(on_startup=False, days_before=0, days_after=1, static=[], pre_lesson=[])
+		poller["min_request_interval_seconds"] = 0.01
 		relay = plugins["api::calendars::outbox_relay"]
 		relay["notifier"]["host"] = proxy_url
 		relay["retry_minutes"] = 0.005

@@ -101,7 +101,7 @@ drogon::Task< std::vector< api::calendars::ruz::schedule_entry > >
 	{
 		const std::chrono::local_days monday = range.from - (std::chrono::weekday{range.from} - std::chrono::Monday);
 		const std::chrono::local_days end = std::min(monday + std::chrono::weeks{1}, range.to);
-		std::vector entries = co_await fetch_week(group_id, range.from);
+		std::vector entries = co_await fetch_week(group_id, {range.from, end});
 		result.insert(result.end(), std::make_move_iterator(entries.begin()), std::make_move_iterator(entries.end()));
 		range.from = end;
 	}
@@ -109,14 +109,14 @@ drogon::Task< std::vector< api::calendars::ruz::schedule_entry > >
 }
 
 coro::task< std::vector< api::calendars::ruz::schedule_entry > >
-		api::calendars::ruz::poller::fetch_week(std::int64_t group_id, std::chrono::local_days monday)
+		api::calendars::ruz::poller::fetch_week(std::int64_t group_id, date_range range)
 {
-	LOG_INFO << "fetch ruz: calendar " << group_id << ", day " << format_date(monday);
+	LOG_INFO << "fetch ruz: calendar " << group_id << ", day " << format_date(range.from);
 	api::request_t req = client_.new_api_request();
 	req->setPath("/api/v1/ruz/scheduler/" + std::to_string(group_id));
-	req->setParameter("date", std::format("{:%F}", std::chrono::year_month_day{monday}));
+	req->setParameter("date", format_date(range.from));
 	std::shared_ptr payload = co_await fetch(req);
-	co_return parse_week(*payload, {monday, monday + std::chrono::days{7}});
+	co_return parse_week(*payload, range);
 }
 
 coro::task< std::optional< std::int64_t > > api::calendars::ruz::poller::resolve_group(std::string name)
@@ -124,8 +124,9 @@ coro::task< std::optional< std::int64_t > > api::calendars::ruz::poller::resolve
 	LOG_INFO << "fetch ruz group resolve: " << name;
 	api::request_t req = client_.new_api_request();
 	req->setPath("/api/v1/ruz/search/groups");
-	req->setParameter("q", std::move(name));
-	std::shared_ptr payload = co_await fetch(req);
+	req->setParameter("q", name);
+	// A background retry interval exceeds the Gateway timeout for a subscription.
+	std::shared_ptr payload = co_await fetch(req, 1);
 
 	const Json::Value& groups = payload->operator[]("groups");
 	if (!payload->isObject() || !groups.isArray())

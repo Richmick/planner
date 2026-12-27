@@ -3,8 +3,10 @@
 void api::calendars::ruz::poller::schedule_next_static_sync(std::chrono::hours hour)
 {
 	const std::chrono::time_point now = std::chrono::floor< std::chrono::seconds >(std::chrono::system_clock::now());
-	std::chrono::time_point next_time = std::chrono::floor< std::chrono::days >(now) + hour;
-	if (next_time <= now) next_time += std::chrono::days{1};
+	const auto local_now = ruz_server_timezone_->to_local(now);
+	auto next = std::chrono::floor< std::chrono::days >(local_now) + hour;
+	if (next <= local_now) next += std::chrono::days{1};
+	const auto next_time = ruz_server_timezone_->to_sys(next, std::chrono::choose::earliest);
 	static_timers_[hour] = loop_->runAfter(float_seconds{next_time - now}.count(),
 				[this, hour]()
 				{

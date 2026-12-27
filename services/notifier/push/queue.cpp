@@ -10,24 +10,6 @@ namespace api::notifier
 	{
 		Json::Value browser(Json::objectValue);
 
-		void init_tables(const drogon::orm::DbClientPtr& db)
-		{
-			const bool postgres = db->type() == drogon::orm::ClientType::PostgreSQL;
-			if (!postgres) db->execSqlSync("PRAGMA foreign_keys = ON");
-			std::string schema = "CREATE TABLE IF NOT EXISTS push_devices (";
-			schema += postgres ? "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
-					: "id INTEGER PRIMARY KEY AUTOINCREMENT,";
-			schema += " user_id BIGINT NOT NULL, target TEXT NOT NULL UNIQUE, target_type TEXT NOT NULL)";
-			db->execSqlSync(schema);
-			db->execSqlSync("CREATE INDEX IF NOT EXISTS devices_user ON push_devices (user_id)");
-			db->execSqlSync("CREATE TABLE IF NOT EXISTS push_queue ("
-					" notification_id BIGINT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,"
-					" device_id BIGINT NOT NULL REFERENCES push_devices(id) ON DELETE CASCADE,"
-					" attempts INTEGER NOT NULL DEFAULT 0, next_attempt BIGINT NOT NULL DEFAULT 0,"
-					" PRIMARY KEY (notification_id, device_id))");
-			db->execSqlSync("CREATE INDEX IF NOT EXISTS push_pending ON push_queue (next_attempt, notification_id)");
-		}
-
 		Json::Value message_for(const drogon::orm::Row& row)
 		{
 			Json::Value message;
@@ -160,7 +142,11 @@ namespace api::notifier
 
 		const int port = config.get("emulator_port", 0).asInt();
 		auto sender = std::make_shared< dispatcher >(port);
-		init_tables(drogon::app().getDbClient());
+		const auto db = drogon::app().getDbClient();
+		if (db->type() == drogon::orm::ClientType::Sqlite3)
+			db->execSqlSync("PRAGMA foreign_keys = ON");
+		db->execSqlSync("SELECT q.notification_id FROM push_queue q"
+				" JOIN push_devices d ON d.id = q.device_id LIMIT 0");
 		browser["projectId"] = sender->project();
 		const auto& web = config["web"];
 		if (!web.isNull() && !web.isObject())
