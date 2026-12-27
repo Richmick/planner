@@ -13,9 +13,20 @@ jobs:
       image: richmick/drogon-builder:v0
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare filesystem
+        working-directory: ${{ github.workspace }}
+        run: mkdir .ssl
+        shell: bash
+      - name: Generate ssl
+        working-directory: ${{ github.workspace }}/.ssl/
+        run: openssl req -x509 -newkey rsa:4096 -keyout gateway.key -out gateway.cert.pem -days 365 -nodes -subj "/C=RU/ST=SPB/L=SPB/CN=localhost"
+        shell: bash
       - name: Build all targets
         working-directory: ${{ github.workspace }}
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ && cmake --build build/ --parallel --target all
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app/install \
+            && cmake --build build/ --parallel --target all \
+            && cmake --install build/ --config Release
         shell: bash
       - name: Upload binaries
         uses: actions/upload-artifact@v4
@@ -63,7 +74,7 @@ jobs:
           name: binaries
           path: ${{ github.workspace }}/build
       - name: Install runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3 libsodium-dev tzdata openssl
+        run: apt-get update && apt-get install -y python3
       - name: Run integration tests
         working-directory: ${{ github.workspace }}
         run: |
