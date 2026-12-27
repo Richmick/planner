@@ -29,7 +29,7 @@ jobs:
           retention-days: 7
           overwrite: true
   unit_test:
-    name: build services
+    name: Calendar and frontend unit tests
     runs-on: ubuntu-latest
     container:
       image: drogonframework/drogon:latest
@@ -37,12 +37,22 @@ jobs:
     - build
     steps:
       - uses: actions/checkout@v7
-      - name: Run unit tests
-        working-directory: ${{ github.workspace }}
-        run: echo unit
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: ${{ github.workspace }}/build
+      - name: Run calendar tests
+        run: |
+          chmod +x build/tests/planner-calendars-tests
+          ./build/tests/planner-calendars-tests
         shell: bash
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run frontend tests
+        working-directory: tests/frontend
+        run: node --test
   integration_sqlite_test:
-    if: github.ref == 'refs/heads/main'
     name: Integration test for SQLite version
     runs-on: ubuntu-latest
     container:
@@ -56,11 +66,11 @@ jobs:
         with:
           name: binaries
           path: ${{ github.workspace }}/build
+      - name: Install runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3 libsodium-dev tzdata
       - name: Run integration tests
         working-directory: ${{ github.workspace }}
         run: |
-          echo integration && \
-            ./build/service-executables/planner-users ./config/users.json & \
-            ./build/service-executables/planner-gateway ./config/gateway.json & \
-            kill $(jobs -p)
+          chmod +x build/service-executables/planner-*
+          python3 -B tests/integration/test_planner.py build/service-executables
         shell: bash

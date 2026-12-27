@@ -16,8 +16,10 @@ api::users::ctrl::profiles::responses::responses()
 				"\"msg\":\"unsupported password - try to change it somehow\"}}");
 	k400_invalid_token->setBody("{\"error\":{\"code\":\"RTOKEN_INVALID\","
 				"\"msg\":\"invalid refresh token\"}}");
-	k400_expired_token->setBody("{\"error\":{\"code\":\"RTOKEN_EXPIRED\","
+	k401_expired_token->setBody("{\"error\":{\"code\":\"RTOKEN_EXPIRED\","
 				"\"msg\":\"refresh token already expired\"}}");
+	k401_canceled_token->setBody("{\"error\":{\"code\":\"RTOKEN_CANCELED\","
+		"\"msg\":\"used refresh token was already canceled\"}}");
 
 	k500_db_error->setBody("{\"error\":{\"code\":\"INTERNAL_ERROR\","
 				"\"msg\":\"internal error\"}}");

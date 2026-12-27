@@ -14,7 +14,7 @@ int main(int argc, const char* const* argv)
 		LOG_FATAL << "failed to initialize crypto library";
 		return 1;
 	}
-	std::string config_file = "./config/users.json";
+	std::string config_file = "../lib/planner/config/users.json";
 	if (argc > 1)
 	{
 		config_file = argv[1];

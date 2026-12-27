@@ -71,6 +71,10 @@ namespace tests::load
 			float_seconds timeout{10};
 			unsigned retries = 0;
 			std::vector< float_seconds > qos_groups;
+			std::uniform_real_distribution< float_seconds::rep > wait_distr;
+			float_seconds certain_time{1};
+
+			void set_qps(double user_qps);
 		};
 		struct area_frame
 		{
@@ -87,8 +91,7 @@ namespace tests::load
 
 		std::array< dynamic_area_frame, n_areas > areas;
 		std::atomic< std::size_t > local_users = 0, logged_users = 0;
-		std::uniform_real_distribution< float_seconds::rep > wait_distr;
-		float_seconds certain_time{1}, retry_429_timeout{30};
+		float_seconds retry_429_timeout{30};
 		std::size_t users_per_thread = 1, max_init_thread_queue = ~0UZ;
 
 		std::deque< frame > graph;
@@ -99,8 +102,6 @@ namespace tests::load
 		task_id commit_task{};
 
 		dynamic_area_frame& operator[](observable_area area);
-
-		void set_qps(double user_qps);
 
 		void send_routine(statistics::cell id, virtual_user& user, observable_area area); ///< Must be under shared lock
 		void callback_routine(statistics::cell id, virtual_user& user, observable_area area,

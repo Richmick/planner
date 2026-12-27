@@ -61,7 +61,8 @@ namespace api::users
 				response_t k400_password_too_short = api::response::new_response(api::code::k400_bad_request);
 				response_t k400_unsupported_password = api::response::new_response(api::code::k400_bad_request);
 				response_t k400_invalid_token = api::response::new_response(api::code::k400_bad_request);
-				response_t k400_expired_token = api::response::new_response(api::code::k400_bad_request);
+				response_t k401_expired_token = api::response::new_response(api::code::k401_unauthorized);
+				response_t k401_canceled_token = api::response::new_response(api::code::k401_unauthorized);
 
 				response_t k500_db_error = api::response::new_response(api::code::k500_internal);
 				
@@ -77,7 +78,7 @@ namespace api::users
 			api::expected< login_data > parse_login(const api::request_t& req);
 			api::expected< register_data > parse_register(const api::request_t& req);
 			drogon::Task< std::optional< std::pair< std::string, drogon::Cookie > > >
-					generate_session_token(id_t uid);
+					generate_session_token(id_t uid, id_t sid = 0, id_t previous_id = 0);
 			drogon::Task< api::response_t >
 					validate_session_token(const std::string& token, const api::request_t& req);
 		};

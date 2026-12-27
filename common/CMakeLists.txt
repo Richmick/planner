@@ -14,6 +14,7 @@ target_sources("plannerlib" PRIVATE
 	"health_check.cpp"
 	"health_check.hpp"
 	"constants.hpp"
+	"coro.hpp"
 	"filters/account.cpp"
 	"filters/account.hpp"
 )

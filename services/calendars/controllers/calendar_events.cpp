@@ -1,7 +1,6 @@
 #include "calendars_ctrl.hpp"
 
 #include "calendar_read_access.hpp"
-#include "database_utils.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -33,11 +32,24 @@ namespace api::calendars
 			return std::chrono::local_days(parsed);
 		}
 
+		constexpr char can_write[] =
+				"(c.owner_id = s.user_id OR (c.visibility = 'protected' AND EXISTS ("
+				" SELECT 1 FROM calendar_access a WHERE a.calendar_id = c.id"
+				" AND a.user_id = s.user_id AND a.access IN ('w', 's'))))";
+
 		std::string event_query(bool active_only)
 		{
+			const bool postgres = drogon::app().getDbClient()->type() == drogon::orm::ClientType::PostgreSQL;
 			std::string sql =
 					"WITH visible_events AS ("
-					" SELECT e.id AS event_id, e.calendar_id, c.type_id AS source_type, e.name,"
+					" SELECT e.id AS event_id, e.calendar_id, c.type_id AS source_type, e.name, ";
+			sql += postgres
+					? "to_char(e.start_after AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS start_after,"
+					  " to_char(e.finish_before AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS finish_before, "
+					: "strftime('%Y-%m-%dT%H:%M:%fZ', e.start_after) AS start_after,"
+					  " strftime('%Y-%m-%dT%H:%M:%fZ', e.finish_before) AS finish_before, ";
+			sql += can_write;
+			sql += " AS can_delete,"
 					" COALESCE(o.local_scheduled, e.global_scheduled) AS effective_scheduled,"
 					" o.confirmed, COALESCE(o.finished, e.finished, FALSE) AS is_finished,"
 					" COALESCE(o.success, FALSE) AS is_success,"
@@ -47,29 +59,27 @@ namespace api::calendars
 					" FROM events e JOIN calendars c ON c.id = e.calendar_id"
 					" JOIN subscriptions s ON s.calendar_id = e.calendar_id"
 					" LEFT JOIN event_overrides o ON o.event_id = e.id AND o.user_id = s.user_id"
-					" WHERE s.user_id = ?";
+					" WHERE s.user_id = $1";
 			sql += subscribed_calendar_read_access;
 			sql += ") SELECT * FROM visible_events";
-			const bool postgres = db::is_postgresql();
 			if (active_only)
 			{
-				sql += " WHERE is_finished = FALSE AND ";
-				sql += postgres ? "effective_scheduled <> '[]'::jsonb" : "json(effective_scheduled) <> '[]'";
+				sql += " WHERE is_finished = FALSE";
 			}
 			else
 			{
 				sql += postgres
 						? " WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(effective_scheduled) slot"
-						  " WHERE (slot->>'start')::timestamptz < to_timestamp(CAST(? AS BIGINT))"
-						  " AND (slot->>'end')::timestamptz >= to_timestamp(CAST(? AS BIGINT)))"
+						  " WHERE (slot->>'start')::timestamptz < to_timestamp(CAST($2 AS BIGINT))"
+						  " AND (slot->>'end')::timestamptz >= to_timestamp(CAST($3 AS BIGINT)))"
 						: " WHERE EXISTS (SELECT 1 FROM json_each(effective_scheduled) slot"
-						  " WHERE unixepoch(slot.value ->> 'start') < ?"
-						  " AND unixepoch(slot.value ->> 'end') >= ?)";
+						  " WHERE unixepoch(slot.value ->> 'start') < $4"
+						  " AND unixepoch(slot.value ->> 'end') >= $5)";
 			}
 			sql += postgres
 					? " ORDER BY (effective_scheduled->0->>'start')::timestamptz NULLS LAST, event_id"
 					: " ORDER BY unixepoch(effective_scheduled ->> '$[0].start') NULLS LAST, event_id";
-			return db::query(sql);
+			return sql;
 		}
 
 		event_period utc_period(std::chrono::local_days from, std::chrono::local_days to)
@@ -91,6 +101,9 @@ namespace api::calendars
 			event["calendar_id"] = row["calendar_id"].as< std::int64_t >();
 			event["source_type"] = row["source_type"].as< std::string >();
 			event["name"] = row["name"].as< std::string >();
+			event["can_delete"] = !row["can_delete"].isNull() && row["can_delete"].as< bool >();
+			for (const char* field: {"start_after", "finish_before"})
+				if (!row[field].isNull()) event[field] = row[field].as< std::string >();
 			event["scheduled"] = field_json(row, "effective_scheduled");
 			event["confirmed"] = field_json(row, "confirmed");
 			event["finished"] = row["is_finished"].as< bool >();
@@ -103,6 +116,35 @@ namespace api::calendars
 			events.append(std::move(event));
 		}
 		return api::response::new_json(std::move(events));
+	}
+
+	drogon::Task<> calendars_ctrl::delete_event(api::request_t request, api::response_callback callback,
+			std::string event_id)
+	{
+		const auto user = parse_id(request->getHeader("user-id"));
+		if (user == -1) co_return callback(resp.k401_unauthorized);
+		const auto id = parse_id(event_id);
+		if (id == -1) co_return callback(resp.k404_not_found);
+
+		try
+		{
+			const std::string actor = " FROM calendars c CROSS JOIN (SELECT CAST(? AS BIGINT) AS user_id) s";
+			const std::string remove = "DELETE FROM events WHERE id = $1 AND EXISTS (SELECT 1" + actor
+					+ " WHERE c.id = events.calendar_id AND " + can_write + ")";
+			auto client = drogon::app().getDbClient();
+			const auto result = co_await client->execSqlCoro(remove, id, user);
+			if (result.affectedRows())
+				co_return callback(api::response::new_response(drogon::k204NoContent));
+
+			const auto visible = co_await client->execSqlCoro("SELECT 1" + actor
+					+ " JOIN events e ON e.calendar_id = c.id WHERE e.id = $1" + subscribed_calendar_read_access,
+					user, id);
+			co_return callback(visible.empty() ? resp.k404_not_found : resp.k403_forbidden);
+		}
+		catch (const drogon::orm::DrogonDbException& error)
+		{
+			co_return callback(database_error(error));
+		}
 	}
 
 	drogon::Task<> calendars_ctrl::get_events(api::request_t request, api::response_callback callback)
