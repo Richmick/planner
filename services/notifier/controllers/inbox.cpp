@@ -90,7 +90,7 @@ namespace api::notifier
 		try
 		{
 			auto tx = co_await drogon::app().getDbClient()->newTransactionCoro();
-			drogon::orm::Result inserted;
+			drogon::orm::Result inserted{nullptr};
 			if (change)
 			{
 				inserted = co_await tx->execSqlCoro(

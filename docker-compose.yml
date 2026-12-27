@@ -1,38 +1,97 @@
 services:
   postgres:
     image: postgres:18-alpine
-    profiles: ["postgres"]
     environment:
-      POSTGRES_DB: calendars
-      POSTGRES_USER: calendars
-      POSTGRES_PASSWORD: calendars
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: <-pg-pw->
+      CALENDARS_PASSWORD: <-calendars-pw->
+      PROFILES_PASSWORD: <-profiles-pw->
+      NOTIFICATIONS_PASSWORD: <-notifications-pw->
       TZ: UTC
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U calendars -d calendars"]
+      test: ["CMD-SHELL", "pg_isready -U UsersService -d profiles"]
       interval: 5s
       timeout: 5s
       retries: 20
     volumes:
       - "calendars-postgres:/var/lib/postgresql"
-      - "./services/calendars/sql/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro"
+      - "./services/users/sql/init.sh:/docker-entrypoint-initdb.d/profiles_init.sh:rx"
+      - "./services/calendars/sql/init.sh:/docker-entrypoint-initdb.d/calendars_init.sh:rx"
+      - "./services/notifier/sql/init.sh:/docker-entrypoint-initdb.d/notifier_init.sh:rx"
 
-  planner:
-    build: "./docker"
+  redis:
+    image: "redis:8.12-alpine"
+
+  gateway:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "gateway"
     tty: true
-    working_dir: /app/build
+    user: "appservice"
+    ports:
+      - "443:5699"
+    volumes:
+      - "./config/docker/gateway.json:/app/lib/planner/config/gateway.json"
+      - "./.ssl/:/app/lib/planner/ssl/"
+
+  frontend:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "frontend"
+    tty: true
+    user: "appservice"
+    volumes:
+      - "./config/docker/frontend.json:/app/lib/planner/config/frontend.json"
+      - "./services/frontend/static/:/app/lib/planner/static/"
+
+  users:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "users"
+    tty: true
+    user: "appservice"
+    volumes:
+      - "./config/docker/users.json:/app/lib/planner/config/users.json"
+
+  calendars:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "calendars"
+    tty: true
+    user: "appservice"
     environment:
       TZ: UTC
-    ports:
-      - "443:443"
     volumes:
-      - "./config:/app/config"
-      - "./.ssl:/app/.ssl"
-      - "./services:/app/services"
-      - "./external:/app/external"
-      - "./common:/app/common"
-      - "./cmake:/app/cmake"
-      - "./CMakeLists.txt:/app/CMakeLists.txt"
-      - "./start-builded.sh:/app/start-builded.sh"
+      - "./config/docker/calendars.json:/app/lib/planner/config/calendars.json"
+      - "./services/calendars/static/:/app/lib/planner/static/"
 
+  scheduler:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "scheduler"
+    tty: true
+    user: "appservice"
+    environment:
+      TZ: UTC
+    volumes:
+      - "./config/docker/scheduler.json:/app/lib/planner/config/scheduler.json"
+
+  notifier:
+    build:
+      context: "."
+      dockerfile: "./docker/Dockerfile"
+      target: "notifier"
+    tty: true
+    user: "appservice"
+    environment:
+      TZ: UTC
+    volumes:
+      - "./config/docker/notifier.json:/app/lib/planner/config/notifier.json"
 volumes:
   calendars-postgres:

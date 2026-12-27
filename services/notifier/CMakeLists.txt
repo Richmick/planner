@@ -33,14 +33,16 @@ if (pg_FOUND AND TARGET PostgreSQL::PostgreSQL)
 	target_link_libraries(planner-notifier PRIVATE PostgreSQL::PostgreSQL)
 endif()
 
-add_custom_command(TARGET planner-notifier POST_BUILD
-	COMMAND "${CMAKE_COMMAND}" -E make_directory "${PLANNER_RUNTIME_LIB_DIRECTORY}/db"
-	COMMAND "${CMAKE_COMMAND}"
-		"-DSOURCE=${PLANNER_CONFIG_DIRECTORY}/notifier.json"
-		"-DDESTINATION=${PLANNER_RUNTIME_LIB_DIRECTORY}/config/notifier.json"
-		-P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/copy_if_newer.cmake"
-	VERBATIM
-)
+if (NOT PLANNER_SKIP_BUILD_COPIES)
+	add_custom_command(TARGET planner-notifier POST_BUILD
+		COMMAND "${CMAKE_COMMAND}" -E make_directory "${PLANNER_RUNTIME_LIB_DIRECTORY}/db"
+		COMMAND "${CMAKE_COMMAND}"
+			"-DSOURCE=${PLANNER_CONFIG_DIRECTORY}/notifier.json"
+			"-DDESTINATION=${PLANNER_RUNTIME_LIB_DIRECTORY}/config/notifier.json"
+			-P "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/copy_if_newer.cmake"
+		VERBATIM
+	)
+endif()
 
 if (PLANNER_INSTALL AND NOT CMAKE_SKIP_INSTALL_RULES)
 	install(TARGETS planner-notifier RUNTIME DESTINATION "${INSTALL_PLANNER_BIN_DIR}" COMPONENT bin)
