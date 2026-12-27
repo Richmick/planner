@@ -1,10 +1,11 @@
 #!/bin/sh
 
-psql -U $POSTGRES_USER $POSTGRES_DB <<-EOSQL
+psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'EOSQL'
+\getenv service_password NOTIFICATIONS_PASSWORD
 
 CREATE ROLE "NotifierService" WITH
 	LOGIN
-	PASSWORD '$NOTIFICATIONS_PASSWORD'
+	PASSWORD :'service_password'
 	NOSUPERUSER
 	NOCREATEDB
 	NOCREATEROLE
@@ -18,6 +19,7 @@ CREATE DATABASE notifications WITH
 	ENCODING = 'UTF8'
 	CONNECTION LIMIT = -1;
 
-\c notifications
-
+\connect notifications
+SET ROLE "NotifierService";
+\i /schemas/notifications.sql
 EOSQL

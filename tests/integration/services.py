@@ -170,8 +170,7 @@ def planner(binaries, database):
 
 		inbox = config("notifier")
 		if db["rdbms"] == "postgresql":
-			execute("CREATE DATABASE notifier;")
-			inbox["db_clients"] = [dict(db, dbname="notifier", name="default", number_of_connections=1)]
+			inbox["db_clients"] = [dict(db, dbname="notifications", name="default", number_of_connections=1)]
 		else:
 			inbox["db_clients"][0]["filename"] = "notifier.sqlite"
 		inbox["custom_config"]["fcm"]["enabled"] = False

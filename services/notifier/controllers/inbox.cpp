@@ -4,6 +4,7 @@
 
 #include <charconv>
 #include <cstdint>
+#include <stdexcept>
 #include <string_view>
 
 namespace api::notifier
@@ -47,16 +48,18 @@ namespace api::notifier
 	void init_database()
 	{
 		const auto db = drogon::app().getDbClient();
-		const bool postgres = db->type() == drogon::orm::ClientType::PostgreSQL;
-		std::string schema = "CREATE TABLE IF NOT EXISTS notifications (";
-		schema += postgres ? "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
-				: "id INTEGER PRIMARY KEY,";
-		schema += " recipient_id BIGINT NOT NULL, source_id TEXT, calendar_id BIGINT NOT NULL,"
-				" kind TEXT NOT NULL, requester_id BIGINT, access TEXT, event_id BIGINT,"
-				" created_at TEXT NOT NULL, UNIQUE (recipient_id, source_id))";
-		db->execSqlSync(schema);
-		db->execSqlSync("CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications (recipient_id, id DESC)");
-		init_push();
+		try
+		{
+			db->execSqlSync("SELECT id, recipient_id, source_id FROM notifications LIMIT 0");
+			init_push();
+		}
+		catch (const drogon::orm::DrogonDbException& error)
+		{
+			const auto schema = db->type() == drogon::orm::ClientType::PostgreSQL
+					? "schema.sql" : "schema.sqlite.sql";
+			throw std::runtime_error(std::string("Check the Notifier database and apply services/notifier/sql/")
+					+ schema + ": " + error.base().what());
+		}
 	}
 
 	void inbox::initPathRouting()

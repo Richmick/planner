@@ -7,10 +7,53 @@ Build the `planner-notifier` target or `build-all`. Pass the path to
 [notifier.json](../../config/notifier.json) as the first argument to override
 `../lib/planner/config/notifier.json`. Relative database paths use the process working directory.
 
-The service creates its tables and indexes at startup. The default database is
-`notifier.sqlite`. For PostgreSQL, create a separate `notifier` database, configure
-the default Drogon client with `rdbms` set to `postgresql` and grant the service
-permission to create tables there.
+## Database setup
+
+The schema includes `notifications`, `push_devices` and `push_queue` even with FCM
+disabled. The service checks its database at startup. Apply schema changes before
+starting it.
+
+### PostgreSQL in Docker
+
+On a fresh PostgreSQL volume, [init.sh](sql/init.sh) creates the `notifications`
+database and runs [schema.sql](sql/schema.sql) as `NotifierService`. The
+[Docker configuration](../../config/docker/notifier.json) uses the same role.
+Run from the repository root.
+
+```sh
+docker compose up -d --build notifier
+docker compose exec -T postgres psql -U NotifierService -d notifications -c '\dt'
+```
+
+PostgreSQL runs init scripts only on an empty data directory. If the role and
+database already exist but the tables are missing, back up the database, then
+mount the updated schema and apply it once. Keep the existing volume.
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U NotifierService -d notifications -f /schemas/notifications.sql
+docker compose up -d --build notifier
+```
+
+For a standalone installation, create a database owned by the service role and
+run the same SQL file in that database as its owner.
+
+### SQLite for native builds
+
+CMake copies the empty [notifier.sqlite](notifier.sqlite) database only if the
+runtime copy is missing. Run the binary from its directory. The default path is
+`../lib/planner/db/notifier.sqlite` relative to that directory. Custom configs
+must point to an initialized file.
+
+For an older inbox without push tables, stop Notifier, back up the runtime
+database and run this command from the repository root with its actual path.
+
+```sh
+sqlite3 path/to/notifier.sqlite ".read services/notifier/sql/schema.sqlite.sql"
+```
+
+The [SQLite schema](sql/schema.sqlite.sql) can also create a fresh database.
+Both scripts preserve existing rows and add missing tables and indexes.
 
 ## Gateway API
 
