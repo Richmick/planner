@@ -44,6 +44,8 @@ target_sources("${PROJECT_NAME}" PRIVATE
 	"controllers/calendars_ctrl.cpp"
 	"controllers/calendar_sources.cpp"
 	"controllers/calendar_events.cpp"
+	"controllers/personal_events.cpp"
+	"controllers/event_schedule.cpp"
 	"controllers/calendar_access.cpp"
 	"controllers/calendar_notifications.cpp"
 	"controllers/controller_utils.cpp"
