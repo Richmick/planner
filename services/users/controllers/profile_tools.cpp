@@ -1,7 +1,5 @@
 ﻿#include "profiles.hpp"
 
-#include <http_utils.hpp>
-
 api::expected< api::users::login_data> api::users::ctrl::profiles::parse_login(const api::request_t& req)
 {
 	const std::shared_ptr< Json::Value >& body = req->getJsonObject();
@@ -10,12 +8,12 @@ api::expected< api::users::login_data> api::users::ctrl::profiles::parse_login(c
 		return api::unexpected{resp.k400_not_json};
 	}
 	login_data res;
-	res.remember_me = body->get("remember_me", true).as< bool >();
 	res.refresh = body->get("refresh", "").asString();
 	if (!res.refresh.empty())
 	{
 		return res;
 	}
+	res.remember_me = body->get("remember_me", true).as< bool >();
 	res.nickname = body->get("nickname", "").asString();
 	res.password = body->get("password", "").asString();
 	if (res.nickname.empty() || res.password.empty())
@@ -24,7 +22,7 @@ api::expected< api::users::login_data> api::users::ctrl::profiles::parse_login(c
 	}
 	return res;
 }
-api::expected< api::users::register_data> api::users::ctrl::profiles::parse_register(const api::request_t& req)
+api::expected< api::users::register_data > api::users::ctrl::profiles::parse_register(const api::request_t& req)
 {
 	const std::shared_ptr< Json::Value >& body = req->getJsonObject();
 	if (!body || !body->isObject())
@@ -46,82 +44,112 @@ api::expected< api::users::register_data> api::users::ctrl::profiles::parse_regi
 	return res;
 }
 drogon::Task< std::optional< std::pair< std::string, drogon::Cookie > > >
-		api::users::ctrl::profiles::generate_session_token(id_t uid)
+		api::users::ctrl::profiles::generate_session_token(id_t uid, id_t sid, id_t previous_id)
 {
 	if (used_key_ < 0)
 	{
 		co_return std::nullopt;
 	}
 	drogon::nosql::RedisClientPtr redisClient = drogon::app().getRedisClient();
+	std::int64_t rtoken_id;
+	std::int64_t kid = used_key_;
+	std::chrono::seconds exp;
 	try
 	{
-		static constexpr const char header_fmt[] = R"""({{"type":"JWT","alg":"HS256","kid":"{}","crit":["exp"],"exp":{}}})""";
-		static constexpr const char payload_fmt[] = R"""({{"id":{},"uid":{},"role":"{}"}})""";
-		constexpr std::size_t role_maxlen = 10;
-
-		constexpr std::size_t header_max = std::size(header_fmt)
-				+ std::numeric_limits< std::uint64_t >::digits10 * 2;
-		constexpr std::size_t payload_max = std::size(payload_fmt)
-				+ std::numeric_limits< std::uint64_t >::digits10 * 2 + role_maxlen;
-		constexpr std::size_t signature_max = crypto_auth_hmacsha256_BYTES;
-		constexpr std::size_t header_enc_max = sodium_base64_ENCODED_LEN(header_max, base64_variant);
-		constexpr std::size_t payload_enc_max = sodium_base64_ENCODED_LEN(payload_max, base64_variant);
-		constexpr std::size_t enc_max = header_enc_max + payload_enc_max + 1;
-		constexpr std::size_t signature_enc_max = sodium_base64_ENCODED_LEN(signature_max, base64_variant);
-
-		char header[header_max];
-		char payload[payload_max];
-		unsigned char signature[signature_max];
-
-		const drogon::nosql::RedisResult& reddis_res = co_await redisClient->execCommandCoro("incr RTOKEN_ID");
-		std::int64_t rtoken_id = reddis_res.asInteger();
-		std::uint64_t kid = used_key_;
-		auto exp = std::chrono::duration_cast< std::chrono::seconds >((std::chrono::utc_clock::now()
-						+ rtoken_lifetime).time_since_epoch());
-
-		std::format_to_n_result fmt_res = std::format_to_n(header, std::size(header), header_fmt, kid, exp.count());
-		*fmt_res.out = '\0';
-		std::size_t header_len = fmt_res.size;
-		fmt_res = std::format_to_n(payload, payload_max - 1, payload_fmt, rtoken_id, uid, "user");
-		*fmt_res.out = '\0';
-		std::size_t payload_len = fmt_res.size;
-
-		// payload -> Base64
-		std::optional< std::pair< std::string, drogon::Cookie > > res;
-		res.emplace();
-		res->first.resize_and_overwrite(enc_max, [header, header_len, payload, payload_len](char* buf, std::size_t sz)
+		if (sid != 0)
 		{
-			sodium_bin2base64(buf, sz - 1, reinterpret_cast< const unsigned char* >(header), header_len, base64_variant);
-			std::size_t offset = sodium_base64_encoded_len(header_len, base64_variant) - 1;
-			buf[offset++] = '.';
-			sodium_bin2base64(buf + offset, sz - offset, reinterpret_cast< const unsigned char* >(payload), payload_len, base64_variant);
-			return offset + sodium_base64_encoded_len(payload_len, base64_variant) - 1;
-		});
+			std::string sid_key = "S:" + std::to_string(sid);
+			co_await redisClient->execCommandCoro("watch %s", sid_key.c_str());
+			drogon::nosql::RedisResult redis_res = co_await redisClient->execCommandCoro("get %s", sid_key.c_str());
+			if (redis_res.isNil())
+			{
+				throw std::runtime_error{"unknown session id"};
+			}
+			std::string actual_id_str = redis_res.asString();
+			std::int64_t actual_id = 0;
+			auto [end_ptr, err] = std::from_chars(actual_id_str.c_str(), actual_id_str.c_str() + actual_id_str.length(), actual_id);
+			if (err != std::errc{})
+			{
+				LOG_ERROR << "failed to parse actual token id for session " << sid_key << " value was " << actual_id_str;
+				co_return std::nullopt;
+			}
+			if (actual_id != previous_id)
+			{
+				LOG_WARN << "multiple session #" << sid << " access: tids = ["
+						<< previous_id << " -> " << rtoken_id << "] uid = " << uid;
+				try
+				{
+					co_await redisClient->execCommandCoro("del %s", sid_key.c_str());
+					co_await redisClient->execCommandCoro("unwatch %s", sid_key.c_str());
+				}
+				catch (...)
+				{}
+				throw std::runtime_error{"token version differs"};
+			}
 
-		// hmac sha256 + Base64 -> signature
-		if (crypto_auth_hmacsha256(signature, reinterpret_cast< const unsigned char* >(res->first.data()),
-					res->first.length(), valid_keys_.at(kid).data()) != 0)
-		{
-			LOG_ERROR << "failed to sign rtoken " << res->first << " with key #" << kid;
-			co_return std::nullopt;
+			rtoken_id = (co_await redisClient->execCommandCoro("incr RTOKEN_ID")).asInteger();
+			auto transaction = co_await redisClient->newTransactionCoro();
+			exp = std::chrono::duration_cast< std::chrono::seconds >((std::chrono::utc_clock::now()
+							+ rtoken_lifetime).time_since_epoch());
+			co_await transaction->execCommandCoro("set %s %d EXAT %d", sid_key.c_str(), rtoken_id, exp.count());
+			co_await transaction->executeCoro();
 		}
-		std::string signature_enc;
-		signature_enc.resize_and_overwrite(signature_enc_max, [&signature](char* buf, std::size_t sz){
-						sodium_bin2base64(buf, sz, signature, signature_max, base64_variant);
-						return signature_enc_max - 1;
-					});
-
-		res->second.setKey(rtoken_cookie);
-		res->second.setValue(std::move(signature_enc));
-		res->second.setHttpOnly(true);
-		res->second.setSameSite(drogon::Cookie::SameSite::kStrict);
-		co_return res;
+		else
+		{
+			sid = (co_await redisClient->execCommandCoro("incr SESSION_ID")).asInteger();
+			rtoken_id = (co_await redisClient->execCommandCoro("incr RTOKEN_ID")).asInteger();
+			exp = std::chrono::duration_cast< std::chrono::seconds >((std::chrono::utc_clock::now()
+							+ rtoken_lifetime).time_since_epoch());
+			std::string sid_key = "S:" + std::to_string(sid);
+			co_await redisClient->execCommandCoro("set %s %d EXAT %d", sid_key.c_str(), rtoken_id, exp.count());
+		}
 	}
-	catch (const std::exception& e)
+	catch (const drogon::nosql::RedisException& e)
 	{
-		LOG_ERROR << "failed to increment refresh token id sequence head (reddis): " << e.what();
+		LOG_ERROR << "redis exception: " << e.what();
+		co_return std::nullopt;
 	}
-	co_return std::nullopt;
+
+	std::string header = std::format(R"""({{"type":"JWT","alg":"HS256","kid":"{}","crit":["exp"],"exp":{}}})""", kid, exp.count());
+	std::string payload = std::format(R"""({{"jti":{},"sid":{},"uid":{},"role":"{}"}})""", rtoken_id, sid, uid, "user");
+
+	// payload -> Base64
+	std::optional< std::pair< std::string, drogon::Cookie > > res;
+	res.emplace();
+	std::size_t enc_header_len = sodium_base64_encoded_len(header.length(), base64_variant) - 1;
+	std::size_t enc_payload_len = sodium_base64_encoded_len(payload.length(), base64_variant) - 1;
+	res->first.resize_and_overwrite(enc_header_len + 2 + enc_payload_len,
+				[&header, &payload, enc_header_len, enc_payload_len](char* buf, std::size_t sz)
+	{
+		sodium_bin2base64(buf, sz - 1, reinterpret_cast< const unsigned char* >(header.c_str()), header.length(), base64_variant);
+		std::size_t offset = enc_header_len;
+		buf[offset++] = '.';
+		sodium_bin2base64(buf + offset, sz - offset, reinterpret_cast< const unsigned char* >(payload.c_str()), payload.length(), base64_variant);
+		return offset + enc_payload_len;
+	});
+
+	// hmac sha256 + Base64 -> signature
+	constexpr std::size_t signature_max = crypto_auth_hmacsha256_BYTES;
+	constexpr std::size_t signature_enc_max = sodium_base64_ENCODED_LEN(signature_max, base64_variant);
+	unsigned char signature[signature_max];
+	if (crypto_auth_hmacsha256(signature, reinterpret_cast< const unsigned char* >(res->first.data()),
+				res->first.length(), valid_keys_.at(kid).data()) != 0)
+	{
+		LOG_ERROR << "failed to sign rtoken " << res->first << " with key #" << kid;
+		co_return std::nullopt;
+	}
+	std::string signature_enc;
+	signature_enc.resize_and_overwrite(signature_enc_max, [&signature](char* buf, std::size_t sz){
+					sodium_bin2base64(buf, sz, signature, signature_max, base64_variant);
+					return signature_enc_max - 1;
+				});
+
+	res->second.setKey(rtoken_cookie);
+	res->second.setValue(std::move(signature_enc));
+	res->second.setHttpOnly(true);
+	res->second.setSameSite(drogon::Cookie::SameSite::kStrict);
+	LOG_INFO << "generated refresh token #" << rtoken_id << " for session #" << sid << " of user #" << uid;
+	co_return res;
 }
 drogon::Task< api::response_t >
 		api::users::ctrl::profiles::validate_session_token(const std::string& token, const api::request_t& req)
@@ -198,7 +226,7 @@ drogon::Task< api::response_t >
 		if (cvalue["exp"].as< std::int64_t >() < now.count())
 		{
 			LOG_INFO << "Expired token";
-			co_return resp.k400_expired_token;
+			co_return resp.k401_expired_token;
 		}
 
 		// Signature validation
@@ -230,21 +258,26 @@ drogon::Task< api::response_t >
 		}
 
 		// Payload validation
-		std::int64_t tid = cvalue["id"].as< std::uint64_t >();
+		std::int64_t tid = cvalue["jti"].as< std::uint64_t >();
+		std::int64_t sid = cvalue["sid"].as< std::uint64_t >();
 		std::int64_t uid = cvalue["uid"].as< std::uint64_t >();
-		// not in black list
-		// check version
 
 		value.clear();
 
 		LOG_INFO << "User #" << uid << " successfully authorithed with token #" << tid;
 		value["id"] = uid;
-		std::optional rtoken = co_await generate_session_token(uid);
-		if (rtoken) value["refresh"] = rtoken->first;
-
-		api::response_t resp = drogon::HttpResponse::newHttpJsonResponse(std::move(value));
-		if (rtoken) resp->addCookie(std::move(rtoken->second));
-		co_return resp;
+		try
+		{
+			std::optional rtoken = co_await generate_session_token(uid, sid, tid);
+			if (rtoken) value["refresh"] = rtoken->first;
+			api::response_t resp = drogon::HttpResponse::newHttpJsonResponse(std::move(value));
+			if (rtoken) resp->addCookie(std::move(rtoken->second));
+			co_return resp;
+		}
+		catch (const std::exception&)
+		{
+			co_return resp.k401_canceled_token;
+		}
 	}
 	catch (const std::exception&)
 	{

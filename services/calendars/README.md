@@ -53,6 +53,38 @@ The gateway supplies the authenticated account in `user-id`. Read and grant requ
 
 Set `custom_config.notifier.address` in the Calendars config to the notifier's HTTP(S) origin, for example `http://127.0.0.1:5704`. Calendars posts to `/api/notifier/events` on that origin. A successful upstream response produces 202. An empty address produces 421, a failed send produces 502, and a timeout produces 504.
 
+## Personal schedules
+
+`POST /api/calendars/events` creates a task in the caller's private calendar and subscribes the owner on first use. Send `{"user_id":42,"client_id":"task-123","name":"Review"}`. Retrying the same client ID and name returns the same event ID. The gateway session determines the owner. The supplied user ID must match that session.
+
+`PATCH /api/calendars/events` saves one or more personal schedules atomically. Use the event's `version` and `planner.revision` from the last GET. The first personal revision is zero.
+
+```json
+{
+	"user_id": 42,
+	"events": [
+		{
+			"event_id": 7,
+			"version": 1,
+			"revision": 0,
+			"slots": [
+				{
+					"start": "2030-01-02T10:00:00.000Z",
+					"minutes": 45,
+					"fixed": false,
+					"after": null,
+					"before": "2030-01-02T11:00:00.000Z"
+				}
+			]
+		}
+	]
+}
+```
+
+Include all slots in their original order, with one slot for a new task. Use UTC timestamps with milliseconds. A null start returns an unpinned task to the pool. GET returns placed intervals in `scheduled` and all personal settings in `planner.slots`. A successful PATCH returns 204. On 409, reload the schedule before editing again.
+
+Subscribers can customize their own schedule within the source time limits. Finished events and events fixed by the source cannot be rescheduled. Personal changes use `event_overrides` and leave shared lessons and their outbox notifications untouched. `DELETE /api/calendars/events/{id}` removes the original event and requires write access.
+
 ## RUZ
 
 The RUZ plugin reads `custom_config.sources.ruz`. By default it imports seven days on startup and at 05:00 and 18:00 in `Europe/Moscow`. It refreshes the relevant timetable half an hour before each lesson. The settings `sync.static` and `sync.pre_lesson` take hours. Times are stored in UTC. The host needs the IANA time zone database.
@@ -63,4 +95,6 @@ Use `POST /api/calendars/calendars` with `{"name": "GROUP_NAME"}` to subscribe t
 
 ## Outbox
 
-Changes to imported lessons add entries to `outbox_events`. Set `url` in the `api::calendars::outbox_relay` plugin settings to enable delivery. The relay sends a JSON object with `id` and `payload` to that endpoint with POST. It checks the queue on startup and every `retry_minutes` minutes, and removes an entry after a successful response. A consumer can use `id` to deduplicate retries. With no URL, entries stay in the database.
+Changes to imported lessons add entries to `outbox_events`. Configure `notifier.host` and `notifier.endpoint` under `api::calendars::outbox_relay`. The relay checks the queue on startup and every `retry_minutes` minutes.
+
+The relay selects subscribers with read access at delivery time. It posts the payload once per recipient with the `recipient-id` and `idempotency-key` headers. [Notifier](../notifier/README.md) deduplicates retries per recipient. The relay removes the row after all recipients have acknowledged it or if there are no eligible subscribers.

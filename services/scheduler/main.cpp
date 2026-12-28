@@ -8,7 +8,7 @@ int main(int argc, const char* const* argv)
 		LOG_FATAL << "too many arguments (expected none or <config>)";
 		return 1;
 	}
-	std::string config_file = "./config/scheduler.json";
+	std::string config_file = "../lib/planner/config/scheduler.json";
 	if (argc > 1)
 	{
 		config_file = argv[1];

@@ -16,8 +16,6 @@
 	const accessForm = document.getElementById("calendar-access-request");
 	const accessButton = accessForm.querySelector("button");
 	const accessStatus = document.getElementById("access-request-status");
-	const grantForm = document.getElementById("notification-grant");
-	const grantStatus = document.getElementById("grant-status");
 	let protectedCalendar = null;
 
 	class HttpError extends Error {
@@ -36,6 +34,7 @@
 			return `Сервер не ответил вовремя (${status}). Попробуйте ещё раз.`;
 		}
 		if (status === 401 || status === 419) return `Войдите в аккаунт и повторите запрос (${status}).`;
+		if (status === 429) return "Слишком много запросов (429). Попробуйте позже.";
 		if (status === 404) return "Календарь не найден (404).";
 		if (status === 403) return "У вас нет доступа к этому календарю (403).";
 		if (status === 421) return "Сервис временно недоступен (421).";
@@ -54,7 +53,7 @@
 	const request = async (url, { method = "GET", body } = {}) => {
 		const headers = { Accept: "application/json" };
 		if (body !== undefined) headers["Content-Type"] = "application/json";
-		const response = await fetch(url, {
+		const response = await plannerApi.request(url, {
 			method,
 			headers,
 			body: body === undefined ? undefined : JSON.stringify(body),
@@ -122,6 +121,7 @@
 		for (const event of events) {
 			const item = document.createElement("article");
 			item.className = "event-item";
+			item.dataset.eventId = event.event_id;
 			item.append(createText("h3", event.name));
 			const intervals = Array.isArray(event.scheduled) ? event.scheduled : [];
 			for (const interval of intervals) {
@@ -211,25 +211,7 @@
 		}
 	});
 
-	grantForm.addEventListener("submit", async (event) => {
-		event.preventDefault();
-		const button = grantForm.querySelector("button");
-		if (button.disabled) return;
-		const { calendarId, userId, access } = grantForm.dataset;
-		button.disabled = true;
-		setFeedback(grantStatus, "Предоставление доступа…");
-		try {
-			await request(`${calendarsUrl}/${calendarId}/access`, {
-				method: "POST",
-				body: { user_id: Number(userId), access }
-			});
-			setFeedback(grantStatus, "Доступ предоставлен.");
-		} catch (error) {
-			const message = error.status === 403 ? "У вас нет права выдавать доступ (403)." : describeError(error);
-			setFeedback(grantStatus, `Не удалось предоставить доступ. ${message}`, true);
-			button.disabled = false;
-		}
-	});
+	window.initNotifications({ calendarsUrl, request, getJson, describeError, setFeedback, createText });
 
 	const loadCalendars = async () => renderCalendars(await getJson(calendarsUrl));
 
@@ -242,7 +224,15 @@
 
 	const showError = (error) => setFeedback(errorNode, describeError(error), true);
 	const showListError = (error) => setFeedback(listError, describeError(error), true);
-	const schedule = window.initSchedule({ getJson, describeError });
+	async function deleteEvent(id) {
+		await request("/api/calendars/events/" + encodeURIComponent(id), { method: "DELETE" });
+		for (const item of [...eventsNode.children]) {
+			if (item.dataset.eventId === String(id)) item.remove();
+		}
+	}
+
+	const schedule = window.initSchedule({ request, getJson, describeError, deleteEvent,
+		onCreate: () => loadCalendars().catch(showListError) });
 
 	groupForm.addEventListener("submit", async (event) => {
 		event.preventDefault();
