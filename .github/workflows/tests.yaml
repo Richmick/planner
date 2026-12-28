@@ -3,6 +3,9 @@ run-name: Unit & integration tests for ${{ github.base_ref }}
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
